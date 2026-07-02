@@ -1,0 +1,76 @@
+# Plano de Teste - InteresseService
+
+## API DoaI - Banco de Doacoes | Milestone 3
+
+## 1. Objetivo
+
+Validar o ciclo completo de manifestacao de interesse, incluindo autorizacao, estados, concorrencia, notificacoes e contrato HTTP.
+
+## 2. Estrategia
+
+- Testes unitarios do `InteresseService` com repositories e dependencias mockadas.
+- Testes de endpoint com router real, JWT, schemas Zod e Service mockado.
+- Validacao real descartavel para indice unico e corrida de aceite na branch funcional.
+
+Arquivos:
+
+```text
+src/tests/services/InteresseService.spec.js
+src/tests/routes/interesse.spec.js
+```
+
+## 3. Regras Cobertas
+
+- Somente usuario ativo pode manifestar interesse.
+- Item deve existir e estar `DISPONIVEL`.
+- Usuario nao pode manifestar interesse no proprio item.
+- Nao pode existir interesse ativo duplicado para o mesmo usuario e item.
+- Somente o doador pode aceitar ou recusar.
+- Somente interesse `PENDENTE` pode ser aceito ou recusado.
+- Somente um interesse pode vencer o aceite concorrente.
+- Aceite reserva o item e recusa os demais pendentes.
+- Somente o interessado pode cancelar.
+- Cancelamento de interesse aceito reabre o item.
+- Eventos relevantes geram notificacoes best-effort.
+- A consulta de interessados de um item exige usuario ativo e somente pode ser feita pelo doador proprietario.
+
+## 4. Cenarios Principais
+
+| Grupo | Cenarios validados |
+| --- | --- |
+| Listagens | proprios interesses, recebidos pelo doador, filtros e consulta por item |
+| Consulta | interessado, doador e administrador permitidos; terceiro bloqueado |
+| Criacao | sucesso, usuario inexistente/inativo, item inexistente/indisponivel/proprio e duplicidade |
+| Aceite | sucesso, terceiro bloqueado, estado invalido, item indisponivel e corrida |
+| Recusa | sucesso e estado invalido |
+| Cancelamento | pendente, aceito, terceiro bloqueado e estado final |
+| Contrato HTTP | autenticacao, aliases, query/body/ID invalidos, status e erros operacionais |
+
+## 5. Evidencias
+
+Branch de consistencia `132-interesse-consistencia-concorrencia`:
+
+- validacao real confirmou somente uma reserva concorrente;
+- indice unico parcial rejeitou segundo interesse `ACEITO` para o mesmo item.
+
+Validacao integrada final:
+
+- suite conjunta dos tres Services: **68 testes aprovados**;
+- Services alvo: **96,16% de statements**, **97,16% de funcoes**, **96,30% de linhas** e **84,67% de branches**.
+
+- suite conjunta dos tres modulos: **48 testes de endpoint aprovados**;
+- Controllers e routers alvo com **100% de linhas**.
+- suite completa: **26 suites e 226 testes aprovados**.
+
+## 6. Comandos
+
+```powershell
+npm.cmd test -- --runInBand src/tests/services/InteresseService.spec.js
+npm.cmd test -- --runInBand src/tests/routes/interesse.spec.js
+npm.cmd run test:coverage -- --runInBand
+```
+
+## 7. Riscos e Pendencias
+
+- Antes de criar o indice unico em banco existente, auditar duplicatas com status `ACEITO`.
+- Notificacoes sao best-effort; sem outbox/retry duravel, uma falha pode causar perda de aviso sem impedir a operacao principal.

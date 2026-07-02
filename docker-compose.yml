@@ -1,0 +1,24 @@
+services:
+  meu-mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - vol-mongodb:/data/db
+
+  minha-api:
+    restart: unless-stopped
+    build:
+      context: .
+      args:
+        NODE_ENV: production
+    env_file:
+      - .env
+    ports:
+      - 80:7340
+    depends_on:
+      - meu-mongodb
+
+volumes:
+  vol-mongodb:

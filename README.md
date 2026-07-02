@@ -1,93 +1,315 @@
-# Backend API - Banco de doações
+# Backend API - Banco de Doacoes
 
+API backend do projeto DoaI, desenvolvida em Node.js, Express e MongoDB. O projeto segue organizacao em camadas com `routes`, `controllers`, `services`, `repositories`, `models`, `middlewares`, `validators`, `docs` e `tests`.
 
+## Documentacao
 
-## Getting started
+Contrato funcional base da API:
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- [Documentacao da API Banco de Doacao](./documentacao/Documenta%C3%A7%C3%A3o_da_api_Banco_de_Doa%C3%A7%C3%A3o.md)
+- [Especificacao API REST DoaI](./documentacao/Especificacao_API_REST_DoaI.html)
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+Documentacao Markdown das rotas:
 
-## Add your files
+- [Autenticacao](./documentacao/rotas/rotas-autenticacao.md)
+- [Administracao](./documentacao/rotas/rotas-administracao.md)
+- [Interesse](./documentacao/rotas/rotas-interesse.md)
+- [Denuncia](./documentacao/rotas/rotas-denuncia.md)
+- [Avaliacao](./documentacao/rotas/rotas-avaliacao.md)
+- [Usuario](./documentacao/rotas/rotas-usuario.md)
 
-* [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+Planos de teste:
 
+- [Plano geral da Milestone 2](./documentacao/plano-teste-milestone-2.md)
+- [Plano geral da Milestone 3](./documentacao/plano-teste-milestone-3.md)
+- [Autenticacao](./documentacao/doc-service/Autenticacao.md)
+- [UsuarioService](./documentacao/doc-service/Usuario.md)
+- [InteresseService](./documentacao/doc-service/Interesse.md)
+- [DenunciaService](./documentacao/doc-service/Denuncia.md)
+- [AdministracaoService](./documentacao/doc-service/Administracao.md)
+- [AvaliacaoService](./documentacao/doc-service/Avaliacao.md)
+
+Collections Postman:
+
+- [Todas as rotas implementadas](./documentacao/postman/doai-todas-rotas.postman_collection.json)
+- [Apresentacao - fluxo principal automatizado](./documentacao/postman/API-DOAI.postman_collection.json)
+- [Guia de uso das collections](./documentacao/postman/README.md)
+
+Swagger em runtime:
+
+- `GET /docs`
+- `GET /docs.json`
+
+No estado atual, o Swagger cobre `autenticacao`, `administracao`, `interesse`, `denuncia` e `avaliacao`. `usuario` e `categoria` ainda precisam de alinhamento documental completo no Swagger.
+
+## Objetivo
+
+Centralizar as regras de negocio do sistema de banco de doacoes, cobrindo autenticacao, usuarios, categorias, itens de doacao, interesses, denuncias, administracao, avaliacoes e upload de imagens.
+
+## Stack
+
+- Node.js 20+
+- Express 5
+- MongoDB
+- Mongoose
+- JWT
+- Bcrypt/BcryptJS
+- Zod
+- Jest
+- Supertest
+- `mongodb-memory-server`
+- Swagger
+- Winston
+
+## Estrutura
+
+```text
+.
+|-- server.js
+|-- src/
+|   |-- app.js
+|   |-- config/
+|   |-- containers/
+|   |-- controllers/
+|   |-- docs/
+|   |-- infra/
+|   |-- middlewares/
+|   |-- models/
+|   |-- repositories/
+|   |   |-- base/
+|   |   `-- filters/
+|   |-- routes/
+|   |-- seeds/
+|   |-- services/
+|   |-- tests/
+|   `-- utils/
+|-- documentacao/
+|   |-- doc-service/
+|   `-- rotas/
+|-- .env EXAMPLE
+`-- package.json
 ```
-cd existing_repo
-git remote add origin https://gitlab.fslab.dev/f-brica-de-software-i-2026-1/banco-de-doa-es/backend-api-banco-de-doacoes.git
-git branch -M main
-git push -uf origin main
+
+## Arquitetura
+
+O projeto segue organizacao em camadas, alinhada ao padrao usado no material do professor:
+
+- `routes`: define endpoints HTTP e conecta middlewares/controllers.
+- `controllers`: valida entrada, extrai usuario autenticado e delega para services.
+- `services`: concentra regras de negocio.
+- `repositories`: encapsula acesso ao MongoDB via Mongoose.
+- `models`: define schemas e models.
+- `middlewares`: autenticacao, autorizacao, logging e tratamento transversal.
+- `utils/validators`: schemas Zod e validacoes auxiliares.
+- `containers`: composicao manual de dependencias.
+- `docs`: configuracao, paths e schemas do Swagger.
+- `tests`: testes de rotas/controllers e services.
+
+## Estado Atual
+
+Rotas registradas em `src/routes/index.js`:
+
+- autenticacao;
+- usuario;
+- categorias;
+- avaliacoes;
+- itens de doacao;
+- interesses;
+- denuncias;
+- administracao;
+- exemplo estrutural.
+
+Foco demonstravel:
+
+- `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh-token`, `POST /auth/esqueci-senha`, `PUT /auth/redefinir-senha`;
+- `POST /interesses`, `GET /interesses`, `GET /interesses/:id`, `PUT /interesses/:id/aceitar`, `PUT /interesses/:id/recusar`, `DELETE /interesses/:id`;
+- `POST /denuncias`, `GET /denuncias`, `GET /denuncias/:id`, `PUT /denuncias/:id`, `DELETE /denuncias/:id`;
+- `GET /admin/usuarios`, `GET /admin/usuarios/:id`, `PUT /admin/usuarios/:id/bloquear`, `PUT /admin/usuarios/:id/desbloquear`, `DELETE /admin/usuarios/:id`;
+- `GET /admin/itens`, `DELETE /admin/itens/:id`;
+- `GET /admin/denuncias`, `PUT /admin/denuncias/:id/resolver`;
+- `GET /admin/administracoes` e consultas auxiliares de auditoria administrativa;
+- `POST /avaliacoes`, `GET /avaliacoes`, `GET /avaliacoes/:id`, `PUT /avaliacoes/:id`, `DELETE /avaliacoes/:id`.
+
+Pontos pendentes conhecidos:
+
+- `usuario` possui implementacao e testes, mas ainda usa `/usuario` no singular enquanto o contrato base define `/usuarios` no plural.
+- `usuario` ainda precisa de Swagger alinhado e ajustes finais de contrato.
+- `categoria` esta registrada, mas ainda nao tem o mesmo nivel de testes, Swagger e documentacao de milestone dos modulos principais.
+
+## Pre-requisitos
+
+- Node.js 20+
+- npm
+- MongoDB acessivel por URI para execucao manual com banco real
+
+Para testes automatizados, nao e necessario seed nem MongoDB local, porque os scripts usam `USE_IN_MEMORY_DB=true`.
+
+## Configuracao
+
+Crie o `.env` a partir do exemplo:
+
+```powershell
+copy ".env EXAMPLE" ".env"
 ```
 
-## Integrate with your tools
+No Git Bash/Linux/macOS:
 
-* [Set up project integrations](https://gitlab.fslab.dev/f-brica-de-software-i-2026-1/banco-de-doa-es/backend-api-banco-de-doacoes/-/settings/integrations)
+```bash
+cp ".env EXAMPLE" .env
+```
 
-## Collaborate with your team
+Variaveis principais:
 
-* [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- `APP_PORT`
+- `DB_URL`
+- `USE_IN_MEMORY_DB`
+- `NODE_ENV`
+- `JWT_SECRET_ACCESS_TOKEN`
+- `JWT_ACCESS_TOKEN_EXPIRATION`
+- `JWT_SECRET_REFRESH_TOKEN`
+- `JWT_REFRESH_TOKEN_EXPIRATION`
+- `SALT_LENGTH`
+- `LOG_LEVEL`
+- `LOG_ENABLED`
+- `DEBUGLOG`
+- `SWAGGER_DEV_URL`
+- `SWAGGER_PROD_URL`
 
-## Test and Deploy
+Para rodar a API sem MongoDB local persistente:
 
-Use the built-in continuous integration in GitLab.
+```env
+USE_IN_MEMORY_DB=true
+NODE_ENV=development
+APP_PORT=7340
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Para rodar com MongoDB real, use `USE_IN_MEMORY_DB=false` e configure `DB_URL`.
 
-***
+## Instalacao
 
-# Editing this README
+```powershell
+npm install
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Se o PowerShell bloquear `npm.ps1`, use:
 
-## Suggestions for a good README
+```powershell
+npm.cmd install
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Execucao
 
-## Name
-Choose a self-explaining name for your project.
+Ambiente de desenvolvimento:
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```powershell
+npm run dev
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Fallback no PowerShell:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```powershell
+npm.cmd run dev
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Execucao normal:
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```powershell
+npm start
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+URLs locais padrao:
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+- `http://localhost:7340`
+- `http://localhost:7340/docs`
+- `http://localhost:7340/docs.json`
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+## Seed
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+O seed local esta disponivel em:
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```powershell
+npm run seed
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+Fallback no PowerShell:
 
-## License
-For open source projects, say how it is licensed.
+```powershell
+npm.cmd run seed
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+O seed e recomendado para demonstracao manual no Postman/Swagger, pois cria massa local de usuarios, itens e estados de dominio. Para executar o seed com `DB_URL` local, o MongoDB precisa estar ativo.
+
+## Testes
+
+Os scripts de teste ja configuram `NODE_ENV=test` e `USE_IN_MEMORY_DB=true`.
+
+Executar suite:
+
+```powershell
+npm test
+```
+
+Fallback recomendado no PowerShell:
+
+```powershell
+npm.cmd test -- --runInBand
+```
+
+Executar cobertura:
+
+```powershell
+npm run test:coverage
+```
+
+Fallback de cobertura:
+
+```powershell
+npm.cmd run test:coverage -- --runInBand
+```
+
+Evidencias integradas para Administracao, Interesse e Denuncia na Milestone 3:
+
+- Services alvo: `68` testes aprovados e `96,30%` de linhas;
+- endpoints dos tres modulos: `48` testes aprovados;
+- suite completa: `26` suites e `226` testes aprovados;
+- cobertura global: `78,19%` de statements, `64,89%` de branches, `74,21%` de funcoes e `78,63%` de linhas.
+
+Os `warn` exibidos durante os testes sao esperados em cenarios negativos, como validacao invalida, permissao negada, senha incorreta e estado de negocio invalido.
+
+## Validacao Manual das Rotas
+
+As rotas protegidas exigem:
+
+```http
+Authorization: Bearer <token>
+```
+
+Para rotas administrativas, o token precisa representar usuario com `perfil: ADMINISTRADOR`.
+
+Fluxo minimo recomendado para Postman:
+
+1. Rodar o seed, se for usar banco local com dados prontos.
+2. Iniciar a API com `npm run dev`.
+3. Fazer login com usuario comum.
+4. Fazer login com usuario administrador.
+5. Testar criacao/listagem de interesse com usuario comum.
+6. Testar criacao/listagem de denuncia com usuario comum.
+7. Resolver denuncia e moderar usuario/item com administrador.
+8. Conferir Swagger e documentacao Markdown.
+
+## Scripts
+
+- `npm run dev`: sobe a API com `nodemon`.
+- `npm start`: sobe a API com `node server.js`.
+- `npm run seed`: executa a massa local de demonstracao.
+- `npm test`: executa Jest com banco em memoria.
+- `npm run test:coverage`: executa Jest com relatorio de cobertura.
+
+## Observacoes
+
+- A documentacao-base em [Documentacao da API Banco de Doacao](./documentacao/Documenta%C3%A7%C3%A3o_da_api_Banco_de_Doa%C3%A7%C3%A3o.md) e [Especificacao API REST DoaI](./documentacao/Especificacao_API_REST_DoaI.html) deve ser tratada como contrato da API.
+- As documentacoes Markdown por rota explicam o recorte implementado e os endurecimentos da Milestone 3.
+- O plano geral de teste fica em `documentacao/plano-teste-milestone-2.md`.
+- O plano de teste da Milestone 3 fica em `documentacao/plano-teste-milestone-3.md`.
+- Os planos unitarios por service ficam em `documentacao/doc-service/`.
+- O Swagger atual e gerado em memoria no boot da aplicacao e pode ser acessado em `/docs`.

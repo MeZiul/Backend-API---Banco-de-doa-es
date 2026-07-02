@@ -1,3 +1,14 @@
+# Default ignored files
+/shelf/
+/.idea/workspace.xml
+# Editor-based HTTP Client requests
+/httpRequests/
+# Ignored default folder with query files
+/queries/
+# Datasource local storage ignored files
+/dataSources/
+/dataSources.local.xml
+
 # Logs
 logs
 *.log
@@ -28,6 +39,19 @@ coverage
 # Grunt intermediate storage (https://gruntjs.com/creating-plugins#storing-task-files)
 .grunt
 
+
+# Default ignored files
+/shelf/
+/workspace.xml
+# Editor-based HTTP Client requests
+/httpRequests/
+# Ignored default folder with query files
+/queries/
+# Datasource local storage ignored files
+/dataSources/
+/dataSources.local.xml
+
+.idea
 # Bower dependency directory (https://bower.io/)
 bower_components
 
@@ -94,7 +118,7 @@ dist
 
 # vuepress v2.x temp and cache directory
 .temp
-.cache
+
 
 # Sveltekit cache directory
 .svelte-kit/
@@ -142,3 +166,25 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# folder for the example of constructing a API
+.aula-back-end-2026-1/
+/aula-back-end-2026-1/
+/aula-back-end-2026-1
+
+# Ignore IDEA folder and files
+
+/.idea
+.idea/
+
+# Ignore opeaia codex .
+.codex
+
+# Ignore documents html api
+Especificacao_API_REST_DoaI.html
+
+
+# Ignore documents markdown AI context
+AGENTS.md
+/.ai-memory
+/docs
