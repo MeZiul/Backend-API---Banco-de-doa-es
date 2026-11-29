@@ -38,9 +38,4 @@ deploy:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
   variables:
-    SSH_COMMAND: >-
-      test -n "$_SSH_DEPLOY_DIR" && test -n "$IMAGEM_DOCKER_BACKEND" &&
-      cd "$_SSH_DEPLOY_DIR" &&
-      export IMAGEM_DOCKER_BACKEND="$IMAGEM_DOCKER_BACKEND" &&
-      docker compose config --images api | grep -Fxq "$IMAGEM_DOCKER_BACKEND" &&
-      docker compose pull && docker compose up -d
+    SSH_COMMAND: 'cd "$_SSH_DEPLOY_DIR" && docker compose pull && docker compose up -d'

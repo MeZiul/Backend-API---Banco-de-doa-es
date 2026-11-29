@@ -140,7 +140,7 @@ docker compose down -v
 - MRs para `dev` ou `main` executam `npm ci` e `npm test` com Node 24.
 - Push na `main` publica a imagem e executa o deploy com os componentes da disciplina.
 - Configure no GitLab `_IMAGEM_DOCKER_BACKEND`, `_DOCKER_AUTH_CONFIG`, `_SSH_PRIVATE_KEY`, `_SSH_CONNECTION_URL` e `_SSH_DEPLOY_DIR`.
-- Na VM, copie `docker-compose.production.yml` e adicione-o ao final do `COMPOSE_FILE` existente, com o mesmo projeto Compose, o arquivo de loopback do PostgreSQL, os volumes e o `.env` atuais.
+- Na VM, copie `docker-compose.production.yml` e adicione-o ao final do `COMPOSE_FILE` existente, com o mesmo projeto Compose, o arquivo de loopback do PostgreSQL, os volumes e o `.env` atuais. Defina `IMAGEM_DOCKER_BACKEND` no `.env` da pasta de deploy na VM.
 - Antes da primeira publicação, confirme que o Docker da VM tem acesso ao registry. Aplique migrations separadamente quando necessário.
 
 ## Opção B - PostgreSQL no Docker e API no host
