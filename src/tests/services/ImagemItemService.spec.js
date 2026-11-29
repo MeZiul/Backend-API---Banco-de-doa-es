@@ -244,4 +244,18 @@ describe("Item images: S3 bucket storage", () => {
         expect(repository.atualizar).not.toHaveBeenCalled();
         expect(s3Client.send).not.toHaveBeenCalled();
     });
+
+    test("defaults S3Client region to garage with forcePathStyle when S3_REGION is unset", async () => {
+        process.env.S3_BUCKET = "doai-imagens";
+        process.env.S3_PUBLIC_URL = publicUrl;
+        delete process.env.S3_REGION;
+
+        const envService = new ImagemItemService(repository, path.join(directory, "itens"));
+        const config = envService._getS3();
+
+        expect(config.bucket).toBe("doai-imagens");
+        expect(config.publicUrl).toBe(publicUrl);
+        expect(config.client.config.forcePathStyle).toBe(true);
+        expect(await config.client.config.region()).toBe("garage");
+    });
 });

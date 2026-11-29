@@ -29,7 +29,7 @@ export class ImagemItemService {
         if (!publicUrl) throw new Error("S3_PUBLIC_URL não configurado.");
 
         const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
-        const region = process.env.S3_REGION?.trim() || "us-east-1";
+        const region = process.env.S3_REGION?.trim() || "garage";
         const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
         const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
         const cacheKey = `${endpoint ?? ""}|${region}|${accessKeyId ?? ""}`;
