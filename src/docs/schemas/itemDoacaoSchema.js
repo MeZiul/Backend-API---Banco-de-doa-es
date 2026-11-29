@@ -37,7 +37,7 @@ const itemDoacaoSchemas = {
         type: "object",
         properties: {
             _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
-            url: { type: "string", format: "uri", example: "https://meubucket.s3.amazonaws.com/foto1.jpg" },
+            url: { type: "string", format: "uri", example: "https://doai-imagens.web.fslab.dev/itens/foto1.jpg" },
             ordem: { type: "integer", example: 1 },
             nome_original: { type: "string", example: "cadeira_frente.jpg" },
             tamanho: { type: "integer", example: 2048576 },
