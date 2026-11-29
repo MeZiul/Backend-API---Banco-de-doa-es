@@ -128,7 +128,7 @@ com integrações existentes.
 [Baixar OpenAPI](/docs.json) · [Coleções Postman](/docs/postman)`,
       contact: {
         name: "Equipe Banco de Doações",
-        url: "https://api.doai.fs.fslab.dev/docs",
+        url: "https://doai.app.fslab.dev/docs",
       },
     },
     servers: getServersInCorrectOrder(),
