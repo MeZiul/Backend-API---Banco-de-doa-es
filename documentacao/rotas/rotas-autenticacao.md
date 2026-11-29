@@ -162,9 +162,5 @@ Regras de negócio:
 Validação automatizada real:
 
 ```bash
-docker compose up -d postgres-test
-npm run test:db
-npm run test:auth:migration
-npm run test:auth
-npm run test:auth:http
+npm test -- --runInBand src/tests/routes/auth.spec.js
 ```

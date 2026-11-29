@@ -7,8 +7,6 @@ coverage/
 /uploads/
 /.local-preview/
 /.ai-memory/
-# A integração MCP e seu ambiente são exclusivos do host local do desenvolvedor.
-tools/postman-mcp/
 README.md
 
 # A API só precisa desta coleção em runtime; outras notas/documentos locais não

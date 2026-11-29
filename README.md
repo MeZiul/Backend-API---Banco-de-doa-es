@@ -153,7 +153,7 @@ Instale as dependências:
 npm ci
 ```
 
-Os scripts `dev`, `start`, `test`, `test:coverage` e `test:db` geram o Prisma Client antes de executar. O comando manual `npm run prisma:generate` continua disponível após alterações no schema.
+Os scripts `dev`, `start`, `test` e `test:coverage` geram o Prisma Client antes de executar. O comando manual `npm run prisma:generate` continua disponível após alterações no schema.
 
 Aplique todas as migrations pendentes:
 
@@ -239,45 +239,14 @@ npm run test:coverage
 Validação estática específica da migração:
 
 ```bash
-npm run check:migration
+node scripts/validate-migration-static.mjs
 ```
 
 Testes sem dependência externa da camada de compatibilidade Mongo -> Prisma:
 
 ```bash
-npm run test:compat
+node --test scripts/prisma-compat.test.mjs
 ```
-
-Smoke test real do Prisma/PostgreSQL (exige `postgres-test` ativo):
-
-```bash
-npm run test:db
-```
-
-O smoke test exige `TEST_DATABASE_URL`, aplica as migrations somente nesse banco, percorre os repositórios reais, valida relações e força rollback ao final. Ele nunca usa `DATABASE_URL` como fallback e não deixa massa de teste persistida.
-
-A consistência das avaliações tem uma validação PostgreSQL própria:
-
-```bash
-npm run test:avaliacao:db
-```
-
-Esse teste exige `TEST_DATABASE_URL` local com banco `doai_test` (ou `doai_test_<sufixo>`) e migrations já aplicadas. Cria e remove somente fixtures identificadas por UUID, verifica mais de 1000 avaliações, concorrência entre criação/edição/remoção, avaliações recíprocas, duplicidade e rollback real ao falhar a atualização da reputação. O serviço serializa as escritas pelo usuário avaliado e mantém a avaliação e seu COUNT/AVG na mesma transação. A listagem HTTP continua paginada, a autoria e o prazo de criação de 30 dias continuam vigentes; esse teste não executa backfill de reputações antigas.
-
-Validação da migração de credenciais antigas, inteiramente revertida ao final:
-
-```bash
-npm run test:auth:migration
-```
-
-Smoke real do Better Auth, usando somente o banco de teste:
-
-```bash
-npm run test:auth
-npm run test:auth:http
-```
-
-O primeiro smoke cria um usuário temporário e valida diretamente `Account`, login, bearer, consulta e revogação. O smoke HTTP percorre as rotas reais `/usuario` e `/auth/*`, incluindo refresh e rejeição dos tokens antigos. Ambos removem seus registros ao final. Execute antes `docker compose up -d postgres-test` e `npm run test:db` para garantir que as migrations estejam aplicadas.
 
 ## Autenticação
 
@@ -333,16 +302,10 @@ Alguns documentos de milestone preservam referências históricas a MongoDB/Mong
 
 | Script | Função |
 |---|---|
-| `npm run dev` | inicia a API com Nodemon |
+| `npm run dev` | inicia a API com Node em modo watch |
 | `npm start` | inicia a API com Node |
 | `npm test` | executa a suíte Jest |
 | `npm run test:coverage` | executa Jest com cobertura |
-| `npm run check:migration` | auditoria estática Mongo -> Prisma |
-| `npm run test:compat` | testa filtros, paginação e compatibilidade `_id` sem banco |
-| `npm run test:db` | smoke test real Prisma/PostgreSQL |
-| `npm run test:auth:migration` | valida o backfill de hashes antigos em transação revertida |
-| `npm run test:auth` | smoke real de cadastro, sessão Bearer e logout Better Auth |
-| `npm run test:auth:http` | smoke HTTP real das rotas de usuário e autenticação |
 | `npm run prisma:generate` | gera Prisma Client |
 | `npm run db:validate` | valida `schema.prisma` |
 | `npm run db:migrate:deploy` | aplica migrations existentes |

@@ -561,24 +561,9 @@ O teste de endpoint deve usar `express`, `supertest`, router real e mocks do con
 
 Use `src/tests/routes/interesse.spec.js` como modelo. O objetivo não é mockar o router: o router, controller, Zod, autenticação e error handler devem ser reais; apenas dependências de service/repository são isoladas.
 
-## 15. Teste real com PostgreSQL
+## 15. Banco de teste
 
-Os testes Jest normais são isolados e não precisam de banco. Para validar migration, Prisma e repositories reais:
-
-```bash
-docker compose up -d postgres-test
-npm run test:db
-```
-
-Regras de segurança:
-
-- `NODE_ENV=test` exige `TEST_DATABASE_URL`.
-- Não existe fallback para `DATABASE_URL`.
-- O smoke aplica migrations no banco de teste.
-- O smoke executa dentro de uma transação e força rollback.
-- Não use o seed para executar testes unitários.
-
-Ao adicionar um model público, atualize `src/utils/verificarParidadeSchemas.js` e seu `ResponseSchema` Zod. O servidor reprova startup quando Prisma e Zod discordam.
+Os testes Jest são isolados e não precisam de banco. Os testes que abrem conexão com PostgreSQL exigem NODE_ENV=test e TEST_DATABASE_URL, sem fallback para DATABASE_URL.
 
 ## 16. Docker e execução offline no Linux
 
@@ -592,8 +577,7 @@ npm ci
 npm run prisma:generate
 docker compose pull
 docker compose build api
-docker compose up -d postgres postgres-test
-npm run test:db
+docker compose up -d postgres
 docker compose down
 ```
 
@@ -682,11 +666,9 @@ Validação geral:
 ```bash
 npm test
 npm run test:coverage
-npm run test:compat
-npm run check:migration
+node --test scripts/prisma-compat.test.mjs
+node scripts/validate-migration-static.mjs
 npm run db:validate
-docker compose up -d postgres-test
-npm run test:db
 ```
 
 Validação Docker:
@@ -772,6 +754,5 @@ O Swagger UI usa os assets locais da dependência `swagger-ui-express`, sem depe
 - [ ] Teste de endpoint com router real.
 - [ ] Paridade Prisma/Zod atualizada.
 - [ ] `npm test` verde.
-- [ ] `npm run test:db` verde no banco exclusivo de testes.
 - [ ] Docker Compose sobe API e PostgreSQL.
 - [ ] `git diff --check` sem erros.

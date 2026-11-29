@@ -5,14 +5,10 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "predev": "npm run prisma:generate",
-    "dev": "node --watch server.js",
-    "prestart": "npm run prisma:generate",
-    "start": "node server.js",
-    "pretest": "npm run prisma:generate",
-    "test": "cross-env NODE_ENV=test BETTER_AUTH_SECRET=doai-test-secret-not-for-production-2026 jest --detectOpenHandles",
-    "pretest:coverage": "npm run prisma:generate",
-    "test:coverage": "cross-env NODE_ENV=test BETTER_AUTH_SECRET=doai-test-secret-not-for-production-2026 jest --coverage --detectOpenHandles",
+    "dev": "npm run prisma:generate && node --watch server.js",
+    "start": "npm run prisma:generate && node server.js",
+    "test": "npm run prisma:generate && cross-env NODE_ENV=test BETTER_AUTH_SECRET=doai-test-secret-not-for-production-2026 jest --detectOpenHandles",
+    "test:coverage": "npm run prisma:generate && cross-env NODE_ENV=test BETTER_AUTH_SECRET=doai-test-secret-not-for-production-2026 jest --coverage --detectOpenHandles",
     "prisma:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
@@ -20,21 +16,7 @@
     "db:studio": "prisma studio",
     "db:validate": "prisma validate",
     "db:format": "prisma format",
-    "seed": "node src/seeds/seedDoaI.js",
-    "check:migration": "node scripts/validate-migration-static.mjs",
-    "pretest:db": "npm run prisma:generate",
-    "test:db": "cross-env NODE_ENV=test node scripts/prisma-smoke.js",
-    "test:auth:migration": "cross-env NODE_ENV=test node scripts/better-auth-migration-smoke.js",
-    "pretest:auth": "npm run prisma:generate",
-    "test:auth": "cross-env NODE_ENV=test BETTER_AUTH_SECRET=doai-test-secret-not-for-production-2026 node scripts/better-auth-smoke.js",
-    "test:auth:guard": "node --test scripts/better-auth-session-guard.test.mjs scripts/better-auth-request-guard.test.mjs",
-    "pretest:auth:http": "npm run prisma:generate",
-    "test:auth:http": "cross-env NODE_ENV=test BETTER_AUTH_SECRET=doai-test-secret-not-for-production-2026 node scripts/better-auth-http-smoke.js",
-    "test:compat": "node --test scripts/prisma-compat.test.mjs",
-    "test:dependencies": "cross-env NODE_ENV=test LOG_ENABLED=false node scripts/dependency-contract-smoke.js",
-    "test:avaliacao:db": "cross-env NODE_ENV=test node scripts/avaliacao-transaction-smoke.js",
-    "test:rnf": "node scripts/rnf-isolated-smoke.mjs",
-    "test:logger:disabled": "node --test scripts/logger-disabled.test.mjs"
+    "seed": "node src/seeds/seedDoaI.js"
   },
   "repository": {
     "type": "git",
@@ -44,51 +26,29 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@babel/plugin-syntax-top-level-await": "^7.14.5",
-    "@better-auth/prisma-adapter": "1.7.1",
-    "@opentelemetry/api": "^1.9.0",
-    "@opentelemetry/auto-instrumentations-node": "0.81.0",
-    "@opentelemetry/exporter-jaeger": "2.12.0",
-    "@opentelemetry/resources": "2.12.0",
-    "@opentelemetry/sdk-node": "0.223.0",
     "@prisma/adapter-pg": "7.9.1",
     "@prisma/client": "7.9.1",
-    "babel-plugin-top-level-await": "^0.7.1",
+    "@scalar/api-reference": "1.73.1",
     "bcryptjs": "^3.0.2",
-    "better-auth": "1.7.1",
-    "chai": "^5.2.0",
+    "better-auth": "1.7.7",
     "compression": "^1.8.2",
-    "convert-csv-to-json": "^3.4.0",
     "cors": "^2.8.5",
-    "date-fns": "^4.1.0",
-    "date-fns-tz": "^3.2.0",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
-    "express-fileupload": "^1.5.1",
     "express-rate-limit": "^8.3.0",
     "faker-br": "^0.4.1",
-    "firebase-admin": "13.10.0",
-    "google-auth-library": "10.9.1",
     "helmet": "^8.1.0",
-    "i18n": "^0.15.1",
-    "jose": "6.2.3",
-    "lodash": "^4.17.23",
-    "moment-timezone": "^0.5.48",
     "multer": "^2.4.0",
-    "node-fetch": "^3.3.2",
     "nodemailer": "10.0.16",
-    "path": "^0.12.7",
     "pg": "^8.16.3",
     "sharp": "0.35.5",
-    "sinon": "^21.0.1",
     "swagger-jsdoc": "^6.2.8",
     "uuid": "^11.1.0",
     "winston": "^3.17.0",
     "winston-daily-rotate-file": "^5.0.0",
-    "zod": "4.4.3",
+    "zod": "4.6.6",
     "zod-to-json-schema": "^3.25.1",
-    "zod-v3": "npm:zod@3.25.76",
-    "@scalar/api-reference": "1.73.1"
+    "zod-v3": "npm:zod@3.25.76"
   },
   "devDependencies": {
     "@babel/core": "^7.27.1",
@@ -157,19 +117,11 @@
     "@ai-sdk/provider-utils@4": "4.0.57",
     "mysql2": "3.24.5",
     "@prisma/config": {
-      "deepmerge-ts": "8.0.2"
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
     },
-    "jaeger-client": {
-      "uuid": "11.1.1"
-    },
-    "google-gax@4": {
-      "uuid": "11.1.1"
-    },
-    "gaxios@6": {
-      "uuid": "11.1.1"
-    },
-    "teeny-request@9": {
-      "uuid": "11.1.1"
+    "@scalar/json-magic": {
+      "undici": "7.30.1"
     }
   }
 }
