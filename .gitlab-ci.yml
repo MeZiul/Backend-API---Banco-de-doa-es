@@ -1,0 +1,46 @@
+include:
+  - component: $CI_SERVER_FQDN/fslab-group/modelo-ci-cd/docker@1
+  - component: $CI_SERVER_FQDN/fslab-group/modelo-ci-cd/ssh-deploy@1
+
+variables:
+  IMAGEM_DOCKER_BACKEND: $_IMAGEM_DOCKER_BACKEND
+  DOCKER_AUTH_CONFIG: $_DOCKER_AUTH_CONFIG
+  SSH_PRIVATE_KEY: $_SSH_PRIVATE_KEY
+  SSH_CONNECTION_URL: $_SSH_CONNECTION_URL
+
+stages:
+  - test
+  - build
+  - deploy
+
+merge-request-test:
+  stage: test
+  image: node:24
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main")'
+  script:
+    - npm ci
+    - npm test
+
+build-docker-backend:
+  extends: .template-docker-build
+  stage: build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+  variables:
+    BUILD_TAG: $IMAGEM_DOCKER_BACKEND
+
+deploy:
+  extends: .template-ssh-deploy
+  stage: deploy
+  dependencies:
+    - build-docker-backend
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+  variables:
+    SSH_COMMAND: >-
+      test -n "$_SSH_DEPLOY_DIR" && test -n "$IMAGEM_DOCKER_BACKEND" &&
+      cd "$_SSH_DEPLOY_DIR" &&
+      export IMAGEM_DOCKER_BACKEND="$IMAGEM_DOCKER_BACKEND" &&
+      docker compose config --images api | grep -Fxq "$IMAGEM_DOCKER_BACKEND" &&
+      docker compose pull && docker compose up -d
