@@ -104,11 +104,6 @@ Não faça rollback apenas do código depois de aplicar a migration: a versão a
 ## Validação local
 
 ```bash
-docker compose up -d postgres-test
-npm run test:db
-npm run test:auth:migration
-npm run test:auth
-npm run test:auth:http
 npm test -- --runInBand
 npm run test:coverage -- --runInBand
 ```
