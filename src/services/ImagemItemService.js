@@ -6,13 +6,14 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { itemUploadsDir } from "../config/uploads.js";
 import { canonicalItemImage } from "../utils/itemImage.js";
+import logger from "../utils/logger.js";
 
 export class ImagemItemService {
     constructor(repository, directory = itemUploadsDir, s3 = null) {
         this.repository = repository;
         this.directory = directory;
         this.s3 = s3;
-        this._envS3 = null;
+        this._s3Client = null;
     }
 
     _getS3() {
@@ -28,23 +29,21 @@ export class ImagemItemService {
         const publicUrl = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "");
         if (!publicUrl) throw new Error("S3_PUBLIC_URL não configurado.");
 
-        const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
-        const region = process.env.S3_REGION?.trim() || "garage";
-        const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
-        const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
-        const cacheKey = `${endpoint ?? ""}|${region}|${accessKeyId ?? ""}`;
+        if (!this._s3Client) {
+            const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
+            const region = process.env.S3_REGION?.trim() || "garage";
+            const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
+            const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
 
-        if (!this._envS3 || this._envS3.cacheKey !== cacheKey) {
-            const client = new S3Client({
+            this._s3Client = new S3Client({
                 region,
                 endpoint,
                 forcePathStyle: true,
                 ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
             });
-            this._envS3 = { cacheKey, client };
         }
 
-        return { client: this._envS3.client, bucket, publicUrl };
+        return { client: this._s3Client, bucket, publicUrl };
     }
 
     async adicionarFotos(idItem, arquivos, usuarioAutenticadoId) {
@@ -93,7 +92,12 @@ export class ImagemItemService {
                 return atualizado;
             } catch (error) {
                 await Promise.all(enviados.map(Key =>
-                    s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key })).catch(() => {})
+                    s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key })).catch(cleanupError => {
+                        logger.warn("Falha ao remover objeto S3 durante rollback de upload.", {
+                            key: Key,
+                            error: cleanupError?.message ?? String(cleanupError),
+                        });
+                    })
                 ));
                 throw error;
             }
@@ -153,7 +157,13 @@ export class ImagemItemService {
         const atualizado = await this.repository.atualizar(idItem, { $pull: { fotos: { _id: foto._id ?? foto.id } } });
         if (!atualizado) throw new CustomError({ statusCode: 404, customMessage: "Item não encontrado." });
         if (isS3) {
-            await s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: `itens/${filename}` }));
+            const key = `itens/${filename}`;
+            await s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: key })).catch(deleteError => {
+                logger.warn("Falha ao remover objeto S3 após exclusão da foto no banco.", {
+                    key,
+                    error: deleteError?.message ?? String(deleteError),
+                });
+            });
         } else {
             await fs.unlink(path.join(this.directory, filename)).catch(error => { if (error.code !== "ENOENT") throw error; });
         }

@@ -9,6 +9,7 @@ import request from "supertest";
 import { ImagemItemService } from "../../services/ImagemItemService.js";
 import { canonicalItemImage } from "../../utils/itemImage.js";
 import { uploadFotos } from "../../middlewares/uploadMiddleware.js";
+import logger from "../../utils/logger.js";
 
 const S3_ENV_KEYS = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_PUBLIC_URL"];
 let directory, service, repository, png, savedS3Env;
@@ -245,17 +246,46 @@ describe("Item images: S3 bucket storage", () => {
         expect(s3Client.send).not.toHaveBeenCalled();
     });
 
-    test("defaults S3Client region to garage with forcePathStyle when S3_REGION is unset", async () => {
+    test("defaults S3Client region to garage with forcePathStyle and reuses lazy instance", async () => {
         process.env.S3_BUCKET = "doai-imagens";
         process.env.S3_PUBLIC_URL = publicUrl;
         delete process.env.S3_REGION;
 
         const envService = new ImagemItemService(repository, path.join(directory, "itens"));
         const config = envService._getS3();
+        const secondConfig = envService._getS3();
 
         expect(config.bucket).toBe("doai-imagens");
         expect(config.publicUrl).toBe(publicUrl);
         expect(config.client.config.forcePathStyle).toBe(true);
         expect(await config.client.config.region()).toBe("garage");
+        expect(secondConfig.client).toBe(config.client);
+    });
+
+    test("logs warning and resolves removerFoto when S3 DeleteObject fails after DB pull", async () => {
+        const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+        repository.buscarPorId.mockResolvedValue({
+            usuario_id: "owner",
+            fotos: [{ _id: "photo-1", url: `${publicUrl}/itens/abcdef1234.png` }],
+        });
+        s3Client.send.mockRejectedValueOnce(new Error("S3 delete timeout"));
+
+        const result = await s3Service.removerFoto("item", "photo-1", "owner");
+
+        expect(result).toEqual({ fotos: [] });
+        expect(repository.atualizar).toHaveBeenCalledWith("item", { $pull: { fotos: { _id: "photo-1" } } });
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test("logs warning when S3 DeleteObject fails during upload rollback and still rethrows original error", async () => {
+        const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+        repository.adicionarFotos.mockRejectedValueOnce(new Error("database failure"));
+        s3Client.send
+            .mockResolvedValueOnce({})
+            .mockRejectedValueOnce(new Error("S3 rollback failure"));
+
+        await expect(s3Service.adicionarFotos("item", [image()], "owner")).rejects.toThrow("database failure");
+
+        expect(warnSpy).toHaveBeenCalledTimes(1);
     });
 });
