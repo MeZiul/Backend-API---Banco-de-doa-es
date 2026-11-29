@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, jest, test } from "@jest/globals";
+import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,10 +9,14 @@ import request from "supertest";
 import { ImagemItemService } from "../../services/ImagemItemService.js";
 import { canonicalItemImage } from "../../utils/itemImage.js";
 import { uploadFotos } from "../../middlewares/uploadMiddleware.js";
+import logger from "../../utils/logger.js";
 
-let directory, service, repository, png;
+const S3_ENV_KEYS = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_PUBLIC_URL"];
+let directory, service, repository, png, savedS3Env;
 const image = (buffer = png, mimetype = "image/png", originalname = "photo.html") => ({ buffer, mimetype, originalname });
 beforeEach(async () => {
+    savedS3Env = Object.fromEntries(S3_ENV_KEYS.map(key => [key, process.env[key]]));
+    for (const key of S3_ENV_KEYS) delete process.env[key];
     directory = await fs.mkdtemp(path.join(os.tmpdir(), "doai-upload-test-"));
     png = await sharp({ create: { width: 3, height: 2, channels: 3, background: "red" } }).png().toBuffer();
     repository = {
@@ -21,7 +26,13 @@ beforeEach(async () => {
     };
     service = new ImagemItemService(repository, path.join(directory, "itens"));
 });
-afterEach(async () => { await fs.rm(directory, { recursive: true, force: true }); });
+afterEach(async () => {
+    for (const key of S3_ENV_KEYS) {
+        if (savedS3Env[key] === undefined) delete process.env[key];
+        else process.env[key] = savedS3Env[key];
+    }
+    await fs.rm(directory, { recursive: true, force: true });
+});
 
 describe("Item images: untrusted bytes and compensation", () => {
     test.each(["jpeg", "png", "webp"])("decodes and reencodes %s with canonical extension and MIME", async format => {
@@ -102,5 +113,179 @@ describe("Item images: untrusted bytes and compensation", () => {
         let five = request(app).post("/upload");
         for (let i = 0; i < 5; i++) five = five.attach("fotos", png, { filename: "x.png", contentType: "image/png" });
         expect((await five).status).toBe(200);
+    });
+});
+
+describe("Item images: S3 bucket storage", () => {
+    let s3Client, s3Service;
+    const publicUrl = "https://doai-imagens.web.fslab.dev";
+
+    beforeEach(() => {
+        s3Client = { send: jest.fn().mockResolvedValue({}) };
+        s3Service = new ImagemItemService(repository, path.join(directory, "itens"), {
+            client: s3Client,
+            bucket: "doai-imagens",
+            publicUrl,
+        });
+    });
+
+    test.each(["jpeg", "png", "webp"])("uploads %s to S3 under itens/ and returns public bucket URL", async format => {
+        const buffer = await sharp(png).toFormat(format).toBuffer();
+        const ext = format === "jpeg" ? "jpg" : format;
+        const output = await s3Service.adicionarFotos("item", [image(buffer, `image/${format}`, `foto.${ext}`)], "owner");
+
+        expect(s3Client.send).toHaveBeenCalledTimes(1);
+        const cmd = s3Client.send.mock.calls[0][0];
+        expect(cmd).toBeInstanceOf(PutObjectCommand);
+        expect(cmd.input.Bucket).toBe("doai-imagens");
+        expect(cmd.input.Key).toMatch(new RegExp(`^itens/[a-f0-9]{32}\\.${ext}$`));
+        expect(cmd.input.ContentType).toBe(`image/${format}`);
+        expect((await sharp(cmd.input.Body).metadata()).format).toBe(format);
+
+        const foto = output.fotos[0];
+        expect(foto).toEqual({
+            url: `${publicUrl}/${cmd.input.Key}`,
+            nome_original: `foto.${ext}`,
+            tamanho: cmd.input.Body.length,
+            mime_type: `image/${format}`,
+        });
+        expect(await fs.readdir(directory)).toEqual([]);
+    });
+
+    test("uploads batch of 5 images to S3 preserving fotos[] contract", async () => {
+        const files = Array.from({ length: 5 }, (_, i) => image(png, "image/png", `f${i}.png`));
+        const output = await s3Service.adicionarFotos("item", files, "owner");
+
+        expect(s3Client.send).toHaveBeenCalledTimes(5);
+        expect(output.fotos).toHaveLength(5);
+        for (const [i, foto] of output.fotos.entries()) {
+            expect(foto.url).toMatch(/^https:\/\/doai-imagens\.web\.fslab\.dev\/itens\/[a-f0-9]{32}\.png$/);
+            expect(foto.nome_original).toBe(`f${i}.png`);
+        }
+    });
+
+    test("validates whole batch before sending any object to S3", async () => {
+        await expect(s3Service.adicionarFotos("item", [image(), image(Buffer.from("html"))], "owner"))
+            .rejects.toMatchObject({ statusCode: 400 });
+        expect(s3Client.send).not.toHaveBeenCalled();
+        expect(repository.adicionarFotos).not.toHaveBeenCalled();
+    });
+
+    test("rolls back already uploaded S3 objects when a mid-batch PutObject fails", async () => {
+        s3Client.send
+            .mockResolvedValueOnce({})
+            .mockRejectedValueOnce(new Error("S3 upload failure"))
+            .mockResolvedValue({});
+
+        await expect(s3Service.adicionarFotos("item", [image(), image(), image()], "owner"))
+            .rejects.toThrow("S3 upload failure");
+
+        expect(repository.adicionarFotos).not.toHaveBeenCalled();
+        expect(s3Client.send).toHaveBeenCalledTimes(3);
+        const putCmd = s3Client.send.mock.calls[0][0];
+        const delCmd = s3Client.send.mock.calls[2][0];
+        expect(delCmd).toBeInstanceOf(DeleteObjectCommand);
+        expect(delCmd.input).toEqual({ Bucket: "doai-imagens", Key: putCmd.input.Key });
+    });
+
+    test.each([new Error("database failure"), null])("rolls back all uploaded S3 objects on persistence failure %s", async result => {
+        if (result) repository.adicionarFotos.mockRejectedValue(result);
+        else repository.adicionarFotos.mockResolvedValue(null);
+
+        await expect(s3Service.adicionarFotos("item", [image(), image()], "owner")).rejects.toBeDefined();
+
+        const putKeys = s3Client.send.mock.calls
+            .map(c => c[0])
+            .filter(cmd => cmd instanceof PutObjectCommand)
+            .map(cmd => cmd.input.Key);
+        const delCalls = s3Client.send.mock.calls
+            .map(c => c[0])
+            .filter(cmd => cmd instanceof DeleteObjectCommand)
+            .map(cmd => cmd.input);
+
+        expect(putKeys).toHaveLength(2);
+        expect(delCalls).toEqual(putKeys.map(Key => ({ Bucket: "doai-imagens", Key })));
+    });
+
+    test("removes S3 object by photo id or filename and preserves object if DB removal fails", async () => {
+        repository.buscarPorId.mockResolvedValue({
+            usuario_id: "owner",
+            fotos: [{ _id: "photo-1", url: `${publicUrl}/itens/abcdef1234.png` }],
+        });
+
+        await s3Service.removerFoto("item", "photo-1", "owner");
+        expect(repository.atualizar).toHaveBeenCalledWith("item", { $pull: { fotos: { _id: "photo-1" } } });
+        expect(s3Client.send).toHaveBeenCalledTimes(1);
+        const delById = s3Client.send.mock.calls[0][0];
+        expect(delById).toBeInstanceOf(DeleteObjectCommand);
+        expect(delById.input).toEqual({ Bucket: "doai-imagens", Key: "itens/abcdef1234.png" });
+
+        s3Client.send.mockClear();
+        await s3Service.removerFoto("item", "abcdef1234.png", "owner");
+        expect(s3Client.send).toHaveBeenCalledTimes(1);
+
+        s3Client.send.mockClear();
+        repository.atualizar.mockRejectedValueOnce(new Error("database failure"));
+        await expect(s3Service.removerFoto("item", "photo-1", "owner")).rejects.toThrow("database failure");
+        expect(s3Client.send).not.toHaveBeenCalled();
+    });
+
+    test("rejects foreign S3 URL or path traversal on removerFoto", async () => {
+        repository.buscarPorId.mockResolvedValue({
+            usuario_id: "owner",
+            fotos: [{ _id: "photo-bad", url: "https://other-bucket.example/itens/evil.png" }],
+        });
+        await expect(s3Service.removerFoto("item", "photo-bad", "owner")).rejects.toMatchObject({ statusCode: 400 });
+
+        repository.buscarPorId.mockResolvedValue({
+            usuario_id: "owner",
+            fotos: [{ _id: "photo-trav", url: `${publicUrl}/itens/../secret.png` }],
+        });
+        await expect(s3Service.removerFoto("item", "photo-trav", "owner")).rejects.toMatchObject({ statusCode: 400 });
+        expect(repository.atualizar).not.toHaveBeenCalled();
+        expect(s3Client.send).not.toHaveBeenCalled();
+    });
+
+    test("defaults S3Client region to garage with forcePathStyle and reuses lazy instance", async () => {
+        process.env.S3_BUCKET = "doai-imagens";
+        process.env.S3_PUBLIC_URL = publicUrl;
+        delete process.env.S3_REGION;
+
+        const envService = new ImagemItemService(repository, path.join(directory, "itens"));
+        const config = envService._getS3();
+        const secondConfig = envService._getS3();
+
+        expect(config.bucket).toBe("doai-imagens");
+        expect(config.publicUrl).toBe(publicUrl);
+        expect(config.client.config.forcePathStyle).toBe(true);
+        expect(await config.client.config.region()).toBe("garage");
+        expect(secondConfig.client).toBe(config.client);
+    });
+
+    test("logs warning and resolves removerFoto when S3 DeleteObject fails after DB pull", async () => {
+        const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+        repository.buscarPorId.mockResolvedValue({
+            usuario_id: "owner",
+            fotos: [{ _id: "photo-1", url: `${publicUrl}/itens/abcdef1234.png` }],
+        });
+        s3Client.send.mockRejectedValueOnce(new Error("S3 delete timeout"));
+
+        const result = await s3Service.removerFoto("item", "photo-1", "owner");
+
+        expect(result).toEqual({ fotos: [] });
+        expect(repository.atualizar).toHaveBeenCalledWith("item", { $pull: { fotos: { _id: "photo-1" } } });
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test("logs warning when S3 DeleteObject fails during upload rollback and still rethrows original error", async () => {
+        const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+        repository.adicionarFotos.mockRejectedValueOnce(new Error("database failure"));
+        s3Client.send
+            .mockResolvedValueOnce({})
+            .mockRejectedValueOnce(new Error("S3 rollback failure"));
+
+        await expect(s3Service.adicionarFotos("item", [image()], "owner")).rejects.toThrow("database failure");
+
+        expect(warnSpy).toHaveBeenCalledTimes(1);
     });
 });
