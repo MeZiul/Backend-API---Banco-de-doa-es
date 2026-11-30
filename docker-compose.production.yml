@@ -1,0 +1,9 @@
+services:
+  api:
+    image: "${IMAGEM_DOCKER_BACKEND:?Defina IMAGEM_DOCKER_BACKEND para o deploy}"
+    build: !reset null
+    command: !reset null
+
+  postgres-test:
+    profiles:
+      - test

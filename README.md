@@ -111,11 +111,7 @@ URLs padrão:
 - PostgreSQL: `localhost:5432`
 - PostgreSQL exclusivo de testes: `localhost:5433`
 
-Em uma VM que recebe HTTP somente pela porta 80 e fica atrás de um gateway reverso, configure `API_HOST_PORT=80` e `TRUST_PROXY_HOPS=1` no `.env` da própria VM e recrie o serviço:
-
-```bash
-docker compose up --build -d
-```
+Em uma VM que recebe HTTP somente pela porta 80 e fica atrás de um gateway reverso, mantenha `API_HOST_PORT=80` e `TRUST_PROXY_HOPS=1` no `.env` da VM. Para atualizar a imagem, use o pipeline descrito abaixo.
 
 Nesse cenário, o mapeamento efetivo é `80:7340`: a porta 80 do host encaminha as requisições para a porta 7340 onde o Node.js escuta dentro do container. Não use `80:80` sem também alterar a porta interna da aplicação.
 
@@ -138,6 +134,14 @@ Para apagar também os dados locais do PostgreSQL:
 ```bash
 docker compose down -v
 ```
+
+## CI/CD do backend
+
+- MRs para `dev` ou `main` executam `npm ci` e `npm test` com Node 24.
+- Push na `main` publica a imagem e executa o deploy com os componentes da disciplina.
+- Configure no GitLab `_IMAGEM_DOCKER_BACKEND`, `_DOCKER_AUTH_CONFIG`, `_SSH_PRIVATE_KEY`, `_SSH_CONNECTION_URL` e `_SSH_DEPLOY_DIR`.
+- Na VM, copie `docker-compose.production.yml` e adicione-o ao final do `COMPOSE_FILE` existente, com o mesmo projeto Compose, o arquivo de loopback do PostgreSQL, os volumes e o `.env` atuais. Defina `IMAGEM_DOCKER_BACKEND` no `.env` da pasta de deploy na VM.
+- Antes da primeira publicação, confirme que o Docker da VM tem acesso ao registry. Aplique migrations separadamente quando necessário.
 
 ## Opção B - PostgreSQL no Docker e API no host
 
