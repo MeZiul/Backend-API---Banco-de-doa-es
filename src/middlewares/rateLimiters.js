@@ -1,8 +1,14 @@
 import rateLimit from "express-rate-limit";
 
+function lerLimite(variavel, padrao) {
+    const valor = Number(process.env[variavel]);
+
+    return Number.isSafeInteger(valor) && valor > 0 ? valor : padrao;
+}
+
 export const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 10,
+    limit: lerLimite("LOGIN_RATE_LIMIT", 10),
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: {
@@ -13,7 +19,7 @@ export const loginLimiter = rateLimit({
 
 export const registrationLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
-    limit: 5,
+    limit: ("REGISTRATION_RATE_LIMIT", 5),
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: {
