@@ -2,6 +2,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
 import { createSessionStatusGuard } from "./sessionStatusGuard.js";
+import { preencherIssuerDaConta } from "./accountIssuer.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins";
 import MailService from "../infra/MailService.js";
@@ -60,7 +61,21 @@ export const auth = betterAuth({
     provider: "postgresql",
     transaction: true,
   }),
+  account: {
+    additionalFields: {
+      issuer: {
+        type: "string",
+        required: false,
+        input: false,
+      },
+    },
+  },
   databaseHooks: {
+    account: {
+      create: {
+        before: preencherIssuerDaConta,
+      },
+    },
     session: {
       create: {
         before: createSessionStatusGuard(),
