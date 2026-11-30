@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod-v3";
 import objectIdSchema from "./ObjectIdSchema.js";
 export {
   AdministracaoUsuarioQuerySchema,
@@ -46,6 +46,49 @@ const UsuarioUpdateSchema = UsuarioSchema.omit({ senha: true, cpf: true })
   })
   .strict();
 
+const UFS_VALIDAS = [
+  "AC", "AL", "AP", "AM", "BA", "CE",
+  "DF", "ES", "GO", "MA", "MT", "MS",
+  "MG", "PA", "PB", "PR", "PE", "PI",
+  "RJ", "RN", "RS", "RO", "RR", "SC",
+  "SP", "SE", "TO",
+];
+const UsuarioCompletarCadastroSchema = UsuarioSchema.pick({
+  cpf: true,
+  telefone: true,
+  cidade: true,
+  uf: true
+
+})
+  .extend({
+    cpf: z
+      .string()
+      .transform((cpf) => cpf.replace(/\D/g, ""))
+      .refine((cpf) => cpf.length === 11, {
+        message: "CPF inválido"
+      }),
+
+    telefone: z
+      .string()
+      .transform((telefone) => telefone.replace(/\D/g, ""))
+      .refine((telefone) => /^\d{10,11}$/.test(telefone), {
+        message: "Telefone inválido"
+      }),
+
+    termos: z.literal(true, {
+      errorMap: () => ({
+        message: "É necessário aceitar os termos de uso"
+      })
+    }),
+    uf: z.string()
+      .trim()
+      .toUpperCase()
+      .refine((uf) => UFS_VALIDAS.includes(uf), {
+        message: "UF inválida"
+      })
+  })
+  .strict();
+
 const UsuarioLoginSchema = z.object({
   email: z.string().email("Formato de email inválido.").min(1),
   senha: z.string().min(1, "Senha é obrigatória."),
@@ -80,9 +123,13 @@ const UsuarioResponseSchema = z
     _id: objectIdSchema,
     nome: z.string(),
     email: z.string().email(),
-    cpf: z.string(),
-    cidade: z.string(),
-    uf: z.string(),
+    cpf: z.string().nullable(),
+    cidade: z.string().nullable(),
+    uf: z.string().nullable(),
+    cadastro_completo: z.boolean().default(true),
+    termos_aceitos_em: z.date().nullable().optional(),
+    versao_termos: z.string().nullable().optional(),
+    email_verificado: z.boolean(),
     telefone: z.string().nullable().optional(),
     foto_perfil: z.string().nullable().optional(),
     bio: z.string().nullable().optional(),
@@ -107,6 +154,7 @@ export {
   UsuarioExcluirSchema,
   UsuarioSuspenderSchema,
   UsuarioResponseSchema,
+  UsuarioCompletarCadastroSchema
 };
 
 const UsuarioSeedSchema = z
@@ -124,8 +172,7 @@ const UsuarioSeedSchema = z
     situacao: z.enum(["ATIVO", "SUSPENSO", "INATIVO"]),
     motivo_suspensao: z.string().nullable(),
     suspensao_ate: z.date().nullable(),
-    token_redefinicao: z.string().nullable(),
-    token_redefinicao_expira: z.date().nullable(),
+    email_verificado: z.boolean(),
     media_avaliacoes: z.number(),
     total_avaliacoes: z.number(),
     total_doacoes: z.number(),

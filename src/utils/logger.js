@@ -3,7 +3,7 @@
 import { createLogger, format, transports } from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import fs from 'fs';
-import path from 'path';
+import path from 'node:path';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -69,6 +69,7 @@ class Logger {
         }
 
         return createLogger({
+            silent: !this.logEnabled,
             level: process.env.LOG_LEVEL || 'info',
             format: format.combine(
                 format.timestamp(),

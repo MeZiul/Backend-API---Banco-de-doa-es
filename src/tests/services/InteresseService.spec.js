@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import InteresseService from "../../services/InteresseService.js";
+import logger from "../../utils/logger.js";
 import { createAdminUser, createRegularUser, testIds } from "../test.js";
 
 describe("InteresseService", () => {
@@ -7,6 +8,7 @@ describe("InteresseService", () => {
   let itemDoacaoRepository;
   let usuarioRepository;
   let notificacaoService;
+  let transactionManager;
   let service;
 
   beforeEach(() => {
@@ -40,12 +42,16 @@ describe("InteresseService", () => {
     notificacaoService = {
       criarNotificacoesComSeguranca: jest.fn().mockResolvedValue([]),
     };
+    transactionManager = {
+      run: jest.fn(async (operation) => operation()),
+    };
 
     service = new InteresseService({
       interesseRepository,
       itemDoacaoRepository,
       usuarioRepository,
       notificacaoService,
+      transactionManager,
     });
   });
 
@@ -115,6 +121,7 @@ describe("InteresseService", () => {
       })
     );
     expect(itemDoacaoRepository.incrementarInteressesSeDisponivel).toHaveBeenCalledWith(testIds.item);
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
     expect(notificacaoService.criarNotificacoesComSeguranca).toHaveBeenCalledWith([
       expect.objectContaining({
         usuario_id: testIds.doador,
@@ -179,7 +186,99 @@ describe("InteresseService", () => {
     );
   });
 
+  test("Deve retornar telefones após aceitar um interesse", async () => {
+    interesseRepository.buscarPorIdDetalhado.mockResolvedValueOnce({
+      _id: testIds.administracao,
+      status: "PENDENTE",
+      item_id: { _id: testIds.item },
+      usuario_interessado_id: { _id: testIds.interessado },
+      usuario_doador_id: { _id: testIds.doador }
+    }).mockResolvedValueOnce({
+      _id: testIds.administracao,
+      status: "ACEITO",
+      usuario_interessado_id: {
+        _id: testIds.interessado,
+        telefone: "65999999999"
+      },
+      usuario_doador_id: {
+        _id: testIds.doador,
+        telefone: "65888888888"
+      }
+    });
+
+    itemDoacaoRepository.buscarPorId.mockResolvedValue({
+      _id: testIds.item,
+      usuario_id: testIds.doador,
+      titulo: "Cadeira",
+      status: "DISPONIVEL"
+    });
+
+    itemDoacaoRepository.reservarSeDisponivel.mockResolvedValue({
+      _id: testIds.item,
+      status: "RESERVADO"
+    });
+
+    interesseRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.administracao,
+      status: "ACEITO"
+    });
+
+    interesseRepository.recusarPendentesDoItem.mockResolvedValue({
+      modifiedCount: 0
+    });
+
+    interesseRepository.listarRecusadosDoAceite.mockResolvedValue([]);
+
+    const resultado = await service.aceitar(testIds.administracao, {}, createRegularUser({ id: testIds.doador }));
+
+    expect(interesseRepository.buscarPorIdDetalhado).toHaveBeenLastCalledWith(testIds.administracao, { incluirTelefone: true });
+
+    expect(resultado.usuario_interessado_id.telefone).toBe("65999999999");
+    expect(resultado.usuario_doador_id.telefone).toBe("65888888888");
+  });
+
+  test("Deve ocultar telefones enquanto o interesse estiver pendente", async () => {
+    interesseRepository.buscarPorIdDetalhado.mockImplementation(
+      async (id, { incluirTelefone = false } = {}) => ({
+        _id: id,
+        status: "PENDENTE",
+        usuario_interessado_id: {
+          _id: testIds.interessado,
+          ...(incluirTelefone ? { telefone: "65999999999" } : {})
+        },
+        usuario_doador_id: {
+          _id: testIds.doador,
+          ...(incluirTelefone ? { telefone: "65888888888" } : {})
+        }
+      })
+    );
+
+    const resultado = await service.buscarPorId(testIds.administracao, createRegularUser({ id: testIds.interessado }));
+
+    expect(interesseRepository.buscarPorIdDetalhado).toHaveBeenLastCalledWith(testIds.administracao, { incluirTelefone: false });
+
+    expect(resultado.usuario_interessado_id).not.toHaveProperty("telefone");
+    expect(resultado.usuario_doador_id).not.toHaveProperty("telefone");
+  });
+
+  test("Deve impedir terceiros de acessar telefones de interesse aceito", async () => {
+    interesseRepository.buscarPorIdDetalhado.mockResolvedValue({
+      _id: testIds.administracao,
+      status: "ACEITO",
+      usuario_interessado_id: { _id: testIds.interessado },
+      usuario_doador_id: { _id: testIds.doador }
+    });
+
+    await expect(service.buscarPorId(
+      testIds.administracao,
+      createRegularUser({ id: testIds.usuario }))
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    expect(interesseRepository.buscarPorIdDetalhado).not.toHaveBeenCalledWith(testIds.administracao, { incluirTelefone: true });
+  });
+
   test("Falha ao consultar destinatários não deve impedir aceite", async () => {
+    const aviso = jest.spyOn(logger, "warn").mockImplementation(() => logger);
     interesseRepository.buscarPorIdDetalhado
       .mockResolvedValueOnce({
         _id: testIds.administracao,
@@ -217,6 +316,11 @@ describe("InteresseService", () => {
         createRegularUser({ id: testIds.doador })
       )
     ).resolves.toMatchObject({ status: "ACEITO" });
+    expect(aviso).toHaveBeenCalledWith(
+      "Falha ao listar interesses recusados para notificação.",
+      { erro: "consulta indisponível" },
+    );
+    aviso.mockRestore();
   });
 
   test("Deve notificar o interessado após recusa manual", async () => {
@@ -257,6 +361,7 @@ describe("InteresseService", () => {
   });
 
   test("Falha de notificação não deve invalidar interesse criado", async () => {
+    const aviso = jest.spyOn(logger, "warn").mockImplementation(() => logger);
     usuarioRepository.buscarPorId.mockResolvedValue({
       _id: testIds.interessado,
       situacao: "ATIVO",
@@ -284,6 +389,11 @@ describe("InteresseService", () => {
         createRegularUser({ id: testIds.interessado })
       )
     ).resolves.toMatchObject({ status: "PENDENTE" });
+    expect(aviso).toHaveBeenCalledWith(
+      "Falha ao enviar notificações.",
+      { erro: "notificação indisponível", quantidade: 1 },
+    );
+    aviso.mockRestore();
   });
 
   test("Deve cancelar interesse aceito e reabrir o item", async () => {
@@ -358,7 +468,7 @@ describe("InteresseService", () => {
     expect(itemDoacaoRepository.incrementarInteressesSeDisponivel).not.toHaveBeenCalled();
   });
 
-  test("Deve remover interesse criado se o item ficar indisponível durante a criação", async () => {
+  test("Deve abortar a transação se o item ficar indisponível durante a criação", async () => {
     usuarioRepository.buscarPorId.mockResolvedValue({
       _id: testIds.interessado,
       situacao: "ATIVO",
@@ -371,7 +481,6 @@ describe("InteresseService", () => {
     interesseRepository.buscarAtivoPorItemEInteressado.mockResolvedValue(null);
     interesseRepository.criar.mockResolvedValue({ _id: testIds.administracao });
     itemDoacaoRepository.incrementarInteressesSeDisponivel.mockResolvedValue(null);
-    interesseRepository.deletar.mockResolvedValue({});
 
     await expect(
       service.criar(
@@ -383,7 +492,8 @@ describe("InteresseService", () => {
       customMessage: "O item não está mais disponível para receber interesses.",
     });
 
-    expect(interesseRepository.deletar).toHaveBeenCalledWith(testIds.administracao);
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(interesseRepository.deletar).not.toHaveBeenCalled();
   });
 
   test("Deve impedir dois aceites quando o item já foi reservado por outra operação", async () => {
@@ -413,7 +523,7 @@ describe("InteresseService", () => {
     expect(interesseRepository.atualizarSeStatus).not.toHaveBeenCalled();
   });
 
-  test("Deve compensar o aceite quando a recusa dos demais interesses falhar", async () => {
+  test("Deve abortar a transação de aceite quando a recusa dos demais interesses falhar", async () => {
     const falha = new Error("Falha ao recusar interesses pendentes");
     interesseRepository.buscarPorIdDetalhado.mockResolvedValue({
       _id: testIds.administracao,
@@ -429,18 +539,11 @@ describe("InteresseService", () => {
       _id: testIds.item,
       status: "RESERVADO",
     });
-    interesseRepository.atualizarSeStatus
-      .mockResolvedValueOnce({
-        _id: testIds.administracao,
-        status: "ACEITO",
-      })
-      .mockResolvedValueOnce({
-        _id: testIds.administracao,
-        status: "PENDENTE",
-      });
+    interesseRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.administracao,
+      status: "ACEITO",
+    });
     interesseRepository.recusarPendentesDoItem.mockRejectedValue(falha);
-    interesseRepository.restaurarRecusadosDoAceite.mockResolvedValue({});
-    itemDoacaoRepository.liberarReservaDoInteresse.mockResolvedValue({});
 
     await expect(
       service.aceitar(
@@ -450,23 +553,13 @@ describe("InteresseService", () => {
       )
     ).rejects.toBe(falha);
 
-    expect(interesseRepository.restaurarRecusadosDoAceite).toHaveBeenCalled();
-    expect(interesseRepository.atualizarSeStatus).toHaveBeenLastCalledWith(
-      testIds.administracao,
-      "ACEITO",
-      {
-        status: "PENDENTE",
-        data_resposta: null,
-        resposta_doador: null,
-      }
-    );
-    expect(itemDoacaoRepository.liberarReservaDoInteresse).toHaveBeenCalledWith(
-      testIds.item,
-      testIds.administracao
-    );
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(interesseRepository.restaurarRecusadosDoAceite).not.toHaveBeenCalled();
+    expect(interesseRepository.atualizarSeStatus).toHaveBeenCalledTimes(1);
+    expect(itemDoacaoRepository.liberarReservaDoInteresse).not.toHaveBeenCalled();
   });
 
-  test("Deve restaurar a reserva se o cancelamento aceito perder a corrida", async () => {
+  test("Deve abortar a transação se o cancelamento aceito perder a corrida", async () => {
     interesseRepository.buscarPorIdDetalhado.mockResolvedValue({
       _id: testIds.administracao,
       status: "ACEITO",
@@ -478,10 +571,6 @@ describe("InteresseService", () => {
       status: "DISPONIVEL",
     });
     interesseRepository.atualizarSeStatus.mockResolvedValue(null);
-    itemDoacaoRepository.restaurarReservaSeDisponivel.mockResolvedValue({
-      _id: testIds.item,
-      status: "RESERVADO",
-    });
 
     await expect(
       service.cancelar(
@@ -493,63 +582,8 @@ describe("InteresseService", () => {
       customMessage: "O interesse não está mais aceito.",
     });
 
-    expect(itemDoacaoRepository.restaurarReservaSeDisponivel).toHaveBeenCalledWith(
-      testIds.item,
-      testIds.administracao
-    );
-  });
-
-  test("Deve sinalizar falha crítica quando não conseguir compensar interesse criado", async () => {
-    usuarioRepository.buscarPorId.mockResolvedValue({
-      _id: testIds.interessado,
-      situacao: "ATIVO",
-    });
-    itemDoacaoRepository.buscarPorId.mockResolvedValue({
-      _id: testIds.item,
-      status: "DISPONIVEL",
-      usuario_id: testIds.doador,
-    });
-    interesseRepository.buscarAtivoPorItemEInteressado.mockResolvedValue(null);
-    interesseRepository.criar.mockResolvedValue({ _id: testIds.administracao });
-    itemDoacaoRepository.incrementarInteressesSeDisponivel.mockResolvedValue(null);
-    interesseRepository.deletar.mockResolvedValue(null);
-
-    await expect(
-      service.criar(
-        { item_id: testIds.item },
-        createRegularUser({ id: testIds.interessado })
-      )
-    ).rejects.toThrow("Falha ao remover interesse criado durante compensação.");
-  });
-
-  test("Deve sinalizar falha crítica quando o rollback do aceite ficar incompleto", async () => {
-    const falha = new Error("Falha ao recusar interesses pendentes");
-    interesseRepository.buscarPorIdDetalhado.mockResolvedValue({
-      _id: testIds.administracao,
-      status: "PENDENTE",
-      item_id: { _id: testIds.item },
-    });
-    itemDoacaoRepository.buscarPorId.mockResolvedValue({
-      _id: testIds.item,
-      status: "DISPONIVEL",
-      usuario_id: testIds.doador,
-    });
-    itemDoacaoRepository.reservarSeDisponivel.mockResolvedValue({});
-    interesseRepository.atualizarSeStatus.mockResolvedValue({
-      _id: testIds.administracao,
-      status: "ACEITO",
-    });
-    interesseRepository.recusarPendentesDoItem.mockRejectedValue(falha);
-    interesseRepository.restaurarRecusadosDoAceite.mockResolvedValue({});
-    itemDoacaoRepository.liberarReservaDoInteresse.mockResolvedValue(null);
-
-    await expect(
-      service.aceitar(
-        testIds.administracao,
-        {},
-        createRegularUser({ id: testIds.doador })
-      )
-    ).rejects.toThrow("Falha ao compensar aceite de interesse.");
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(itemDoacaoRepository.restaurarReservaSeDisponivel).not.toHaveBeenCalled();
   });
 
   test("Não deve restaurar reserva após cancelamento confirmado se falhar apenas a consulta detalhada", async () => {
@@ -828,7 +862,7 @@ describe("InteresseService", () => {
     expect(itemDoacaoRepository.liberarReservaDoInteresse).not.toHaveBeenCalled();
   });
 
-  test("Deve propagar falhas comuns de criacao e compensar falha no incremento", async () => {
+  test("Deve propagar falhas de criação e incremento para rollback transacional", async () => {
     const falhaCriacao = new Error("falha ao criar");
     const falhaIncremento = new Error("falha ao incrementar");
     usuarioRepository.buscarPorId.mockResolvedValue({
@@ -845,7 +879,6 @@ describe("InteresseService", () => {
       .mockRejectedValueOnce(falhaCriacao)
       .mockResolvedValueOnce({ _id: testIds.administracao });
     itemDoacaoRepository.incrementarInteressesSeDisponivel.mockRejectedValue(falhaIncremento);
-    interesseRepository.deletar.mockResolvedValue({});
 
     await expect(service.criar(
       { item_id: testIds.item },
@@ -856,10 +889,11 @@ describe("InteresseService", () => {
       createRegularUser({ id: testIds.interessado })
     )).rejects.toBe(falhaIncremento);
 
-    expect(interesseRepository.deletar).toHaveBeenCalledWith(testIds.administracao);
+    expect(transactionManager.run).toHaveBeenCalledTimes(2);
+    expect(interesseRepository.deletar).not.toHaveBeenCalled();
   });
 
-  test("Deve falhar quando nao conseguir restaurar reserva apos corrida no cancelamento", async () => {
+  test("Deve retornar conflito para corrida no cancelamento sem compensação manual", async () => {
     interesseRepository.buscarPorIdDetalhado.mockResolvedValue({
       _id: testIds.administracao,
       status: "ACEITO",
@@ -868,12 +902,16 @@ describe("InteresseService", () => {
     });
     itemDoacaoRepository.liberarReservaDoInteresse.mockResolvedValue({});
     interesseRepository.atualizarSeStatus.mockResolvedValue(null);
-    itemDoacaoRepository.restaurarReservaSeDisponivel.mockResolvedValue(null);
 
     await expect(service.cancelar(
       testIds.administracao,
       createRegularUser({ id: testIds.interessado })
-    )).rejects.toThrow("Falha ao restaurar a reserva");
+    )).rejects.toMatchObject({
+      statusCode: 409,
+      customMessage: "O interesse não está mais aceito.",
+    });
+
+    expect(itemDoacaoRepository.restaurarReservaSeDisponivel).not.toHaveBeenCalled();
   });
 
   test("Deve permitir ao administrador consultar qualquer interesse", async () => {

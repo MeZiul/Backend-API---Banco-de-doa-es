@@ -2,14 +2,19 @@ import { CustomError } from "../utils/helpers/index.js";
 import ItemDoacaoRepository from "../repositories/ItemDoacaoRepository.js";
 
 class ItemDoacaoService {
-  constructor(itemDoacaoRepository, categoriaRepository, interesseRepository) {
+  constructor(itemDoacaoRepository, categoriaRepository, interesseRepository, {
+    usuarioRepository,
+    transactionManager,
+  } = {}) {
     this.repository = itemDoacaoRepository;
     this.categoriaRepository = categoriaRepository;
     this.interesseRepository = interesseRepository; // Agora a variável existe!
+    this.usuarioRepository = usuarioRepository;
+    this.transactionManager = transactionManager;
   }
 
   async criar(dadosItem, usuarioAutenticado) {
-    
+
     if (usuarioAutenticado.situacao !== "ATIVO") {
       throw new CustomError({
         statusCode: 403,
@@ -93,7 +98,7 @@ class ItemDoacaoService {
     delete dadosAtualizacao.usuario_id;
     delete dadosAtualizacao.interesse_aceito_id;
 
-    return await this.repository.atualizar(id, dadosAtualizacao);
+    return this.atualizarSnapshot(id, item, dadosAtualizacao);
   }
 
   async deletar(id, usuarioAutenticadoId) {
@@ -122,7 +127,7 @@ class ItemDoacaoService {
       });
     }
 
-    return await this.repository.deletar(id);
+    return this.atualizarSnapshot(id, item, { status: "CANCELADO" });
   }
 
   async confirmarEntrega(idItem, usuarioAutenticadoId) {
@@ -148,18 +153,39 @@ class ItemDoacaoService {
       });
     }
 
-    return await this.repository.atualizar(idItem, {
+    return this.atualizarSnapshot(idItem, item, {
       status: "AGUARDANDO_CONFIRMACAO",
     });
   }
 
   async confirmarRecebimento(idItem, interessadoAutenticadoId) {
-    const item = await this.repository.buscarPorId(idItem);
-    if (!item)
+    const item = await this.repository.buscarPorId(idItem, {
+      populate: [
+        {
+          path: "interesse_aceito_id",
+          select: "usuario_interessado_id",
+        },
+      ],
+    });
+
+    if (!item) {
       throw new CustomError({
         statusCode: 404,
         customMessage: "Item não encontrado.",
       });
+    }
+
+    const interessadoId =
+      item.interesse_aceito_id?.usuario_interessado_id?._id?.toString?.()
+      ?? item.interesse_aceito_id?.usuario_interessado_id?.toString?.();
+
+    if (interessadoId !== interessadoAutenticadoId) {
+      throw new CustomError({
+        statusCode: 403,
+        customMessage:
+          "Você não tem permissão para confirmar o recebimento deste item.",
+      });
+    }
 
     if (item.status !== "AGUARDANDO_CONFIRMACAO") {
       throw new CustomError({
@@ -169,9 +195,20 @@ class ItemDoacaoService {
       });
     }
 
-    return await this.repository.atualizar(idItem, {
-      status: "DOADO",
-      data_doacao: new Date(), // Registra o momento exato do sucesso
+    return this.transactionManager.run(async () => {
+      const atualizado = await this.atualizarSnapshot(idItem, item, {
+        status: "DOADO",
+        data_doacao: new Date(),
+      });
+      // O CAS vencedor e o incremento pertencem ao mesmo commit. Retries ou
+      // cancelamentos concorrentes não podem contabilizar a mesma doação.
+      const doador = await this.usuarioRepository.atualizar(item.usuario_id.toString(), {
+        total_doacoes: { increment: 1 },
+      });
+      if (!doador) {
+        throw new CustomError({ statusCode: 409, customMessage: "O doador foi alterado. Tente novamente." });
+      }
+      return atualizado;
     });
   }
 
@@ -200,10 +237,26 @@ class ItemDoacaoService {
     }
 
     // Atualiza o status do item para CANCELADO e salva o motivo
-    return await this.repository.atualizar(idItem, {
+    return this.atualizarSnapshot(idItem, item, {
       status: "CANCELADO",
       motivo_cancelamento: motivo
     });
+  }
+
+  async atualizarSnapshot(id, item, dados) {
+    // Além do estado, a reserva precisa continuar sendo a mesma que foi validada.
+    const interesseId = item.interesse_aceito_id?._id ?? item.interesse_aceito_id;
+    const atualizado = await this.repository.atualizarSeStatus(id, item.status, dados, {
+      usuario_id: item.usuario_id.toString(),
+      interesse_aceito_id: interesseId?.toString() ?? null,
+    });
+    if (!atualizado) {
+      throw new CustomError({
+        statusCode: 409,
+        customMessage: "O item foi alterado por outra operação. Atualize a página e tente novamente.",
+      });
+    }
+    return atualizado;
   }
 
   async listarInteresses(idItem, usuarioAutenticado) {

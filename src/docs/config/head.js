@@ -1,3 +1,4 @@
+import currentContracts from "../schemas/currentContracts.js";
 import administracaoPaths from "../paths/administracao.js";
 import authPaths from "../paths/auth.js";
 import usuariosPaths from "../paths/usuario.js";
@@ -20,8 +21,8 @@ import categoriasPaths from "../paths/categoria.js";
 import categoriasSchemas from "../schemas/categoriaSchema.js";
 
 const getServersInCorrectOrder = () => {
-  const devUrl = process.env.SWAGGER_DEV_URL?.trim();
-  const prodUrl = process.env.SWAGGER_PROD_URL?.trim();
+  const devUrl = process.env.OPENAPI_DEV_URL?.trim();
+  const prodUrl = process.env.OPENAPI_PROD_URL?.trim();
   const configuredServers =
     process.env.NODE_ENV === "production"
       ? [prodUrl, devUrl]
@@ -29,7 +30,7 @@ const getServersInCorrectOrder = () => {
 
   const seenUrls = new Set();
 
-  return configuredServers
+  const servers = configuredServers
     .filter(Boolean)
     .filter((url) => {
       if (seenUrls.has(url)) return false;
@@ -37,43 +38,97 @@ const getServersInCorrectOrder = () => {
       return true;
     })
     .map((url) => ({ url }));
+  return servers.length ? servers : [{ url: "/" }];
 };
 
-const getSwaggerOptions = () => ({
+const getOpenApiOptions = () => ({
   swaggerDefinition: {
     openapi: "3.0.0",
     info: {
       title: "API Banco de Doações DoaÍ",
       version: "1.0-alpha",
-      description: `É necessário autenticar com token JWT antes de utilizar a maioria das rotas.
+      description: `API de doações com persistência PostgreSQL/Prisma e sessões opacas Better Auth.
 
-## Credenciais de Teste (Seed)
+## Autenticação
 
-| Perfil | E-mail | Senha |
-|----|----|----|
-| ADMINISTRADOR | admin@doai.com | Admin@123 |
-| USUARIO | carlos@email.com | Senha@123 |
+A plataforma oferece dois métodos de autenticação:
 
-## Fluxo de Teste
+- Cadastro e login tradicionais, utilizando e-mail e senha.
+- Cadastro e login social, utilizando uma conta Google via OAuth 2.0.
 
-1. **Login** → obter token JWT
-2. **Criar item** (usuário doador)
-3. **Manifestar interesse** no item (usuário interessado)
-4. **Aceitar interesse** (doador) → item fica RESERVADO
-5. **Confirmar entrega** (doador) → AGUARDANDO_CONFIRMACAO
-6. **Confirmar recebimento** (interessado) → item DOADO
+As sessões utilizam tokens opacos e revogáveis, não JWT.
 
-## Perfis
+## Cadastro tradicional
 
-- **ADMINISTRADOR** — acesso total: modera usuários, itens, denúncias e categorias
-- **USUARIO** — cadastra itens, manifesta interesse, avalia e denuncia
+O cadastro tradicional exige nome, e-mail, senha, CPF válido, cidade e UF.
 
-## Status do Item
+Após a criação da conta, o usuário possui cadastro_completo=true.
 
-DISPONIVEL → RESERVADO → AGUARDANDO_CONFIRMACAO → DOADO`,
+## Cadastro com Google
+
+A autenticação pelo Google é realizada pelos endpoints nativos do Better Auth.
+
+O fluxo de cadastro social ocorre nas seguintes etapas:
+
+1. Autenticação utilizando uma conta Google.
+2. Criação inicial do usuário com cadastro_completo=false.
+3. Redirecionamento para o formulário de cadastro complementar.
+4. Envio de CPF, telefone, cidade, UF e aceite dos termos.
+5. Conclusão pela rota PATCH /perfil/completar-cadastro.
+6. Atualização do cadastro_completo para true.
+
+A conclusão atualiza o usuário existente, sem criar uma nova conta.
+
+## Controle de acesso
+
+Usuários com cadastro incompleto podem consultar o próprio perfil,
+completar o cadastro, encerrar a sessão e acessar conteúdos públicos.
+
+Operações protegidas exigem autenticação válida, conta ativa e
+cadastro completo.
+
+Tentativas de acessar funcionalidades restritas com cadastro incompleto
+retornam HTTP 403, com o tipo de erro registrationIncomplete.
+
+O estado cadastral é independente da situação da conta:
+ATIVO, SUSPENSO ou INATIVO.
+
+## Segurança
+
+O backend determina a identidade do usuário pela sessão autenticada.
+
+Os campos cadastro_completo, termos_aceitos_em e versao_termos
+são controlados exclusivamente pelo servidor.
+
+O perfil ADMINISTRADOR não substitui as verificações de autoria
+e propriedade das rotas comuns.
+
+## Fluxo de doações
+
+Criar item → manifestar interesse → doador aceitar → RESERVADO →
+doador confirmar entrega → AGUARDANDO_CONFIRMACAO →
+interessado confirmar recebimento → DOADO.
+
+A conclusão incrementa total_doacoes uma vez na mesma transação.
+
+Cancelamento e disputa de estado obedecem às regras de cada rota.
+
+Avaliações e métricas de reputação são atualizadas atomicamente.
+
+## Compatibilidade
+
+Os IDs novos são UUID; _id permanece no contrato HTTP por compatibilidade.
+
+ObjectId legado é aceito por alguns validators, mas não implica
+persistência MongoDB.
+
+As rotas /usuario e /auth/* permanecem disponíveis para compatibilidade
+com integrações existentes.
+
+[Baixar OpenAPI](/docs.json) · [Coleções Postman](/docs/postman)`,
       contact: {
         name: "Equipe Banco de Doações",
-        url: "https://api.doai.fs.fslab.dev/docs#/", 
+        url: "https://doai.app.fslab.dev/docs",
       },
     },
     servers: getServersInCorrectOrder(),
@@ -81,12 +136,12 @@ DISPONIVEL → RESERVADO → AGUARDANDO_CONFIRMACAO → DOADO`,
       {
         name: "Autenticação",
         description:
-          "Rotas para login, recuperação de senha, logout e renovação de token.",
+          "Cadastro e login tradicionais, autenticação social com Google, gerenciamento de sessões e recuperação de senha.",
       },
       {
         name: "Administração",
         description:
-          "Rotas administrativas de moderação, bloqueio, inativação, cancelamento e resolução.",
+          "Consulta e atualização do próprio perfil, conclusão do cadastro complementar, desativação de conta e gerenciamento administrativo de acesso.",
       },
       {
         name: "Perfil",
@@ -95,7 +150,7 @@ DISPONIVEL → RESERVADO → AGUARDANDO_CONFIRMACAO → DOADO`,
       {
         name: "Usuários",
         description:
-          "Rotas de cadastro, listagem, atualização, exclusão e moderação de usuários.",
+          "Cadastro tradicional, listagem, atualização, exclusão e moderação de usuários.",
       },
       {
         name: "Categorias",
@@ -146,7 +201,9 @@ DISPONIVEL → RESERVADO → AGUARDANDO_CONFIRMACAO → DOADO`,
         bearerAuth: {
           type: "http",
           scheme: "bearer",
-          bearerFormat: "JWT",
+          bearerFormat: "BetterAuthSession",
+          description:
+            "Token opaco e revogável retornado por POST /api/auth/sign-in/email (body token ou header set-auth-token) ou POST /auth/login. Não é JWT. Informe o valor sem prefixo no campo HTTP Bearer do Scalar; o cliente acrescenta Bearer.",
         },
       },
       schemas: {
@@ -160,6 +217,7 @@ DISPONIVEL → RESERVADO → AGUARDANDO_CONFIRMACAO → DOADO`,
         ...itemDoacaoSchemas,
         ...notificacaoSchema,
         ...perfilSchemas,
+        ...currentContracts,
       },
     },
     security: [
@@ -168,7 +226,7 @@ DISPONIVEL → RESERVADO → AGUARDANDO_CONFIRMACAO → DOADO`,
       },
     ],
   },
-  apis: ["./src/routes/*.js"],
+  apis: [], // Os módulos src/docs/paths são a fonte única do contrato HTTP.
 });
 
-export default getSwaggerOptions;
+export default getOpenApiOptions;

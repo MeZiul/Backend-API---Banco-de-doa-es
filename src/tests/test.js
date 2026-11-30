@@ -14,20 +14,29 @@ const testIds = Object.freeze({
 const createAdminUser = (overrides = {}) => ({
   id: testIds.admin,
   perfil: "ADMINISTRADOR",
+  cadastro_completo: true,
   ...overrides,
 });
 
 const createRegularUser = (overrides = {}) => ({
   id: testIds.usuario,
   perfil: "USUARIO",
+  cadastro_completo: true,
   ...overrides,
 });
+
+const createTestBearer = (user) =>
+  `Bearer ${Buffer.from(JSON.stringify(user), "utf8").toString("base64url")}`;
 
 const createControllerTestApp = ({ user = createRegularUser(), registerRoutes }) => {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
     req.user = user;
+    req.auth = {
+      session: { token: "test-session-token", userId: user.id },
+      user: { id: user.id },
+    };
     next();
   });
 
@@ -41,5 +50,6 @@ export {
   testIds,
   createAdminUser,
   createRegularUser,
+  createTestBearer,
   createControllerTestApp,
 };

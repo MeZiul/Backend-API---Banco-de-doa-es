@@ -1,10 +1,13 @@
 # Rotas de Denúncia
 
+> **Nota de migração (18/08/2026):** este documento foi produzido antes da migração de persistência e pode conter referências históricas a MongoDB/Mongoose. O runtime atual usa Prisma + PostgreSQL. Para setup e comandos atuais, consulte o `README.md`.
+
+
 Este documento descreve o contrato funcional das rotas de `denuncia` revisadas para a Milestone 3.
 
 Escopo considerado:
 - estado integrado final da `dev`
-- autenticação via Bearer Token JWT
+- autenticação via token de sessão Better Auth no formato Bearer
 - regras de negócio definidas em `Documentação_da_api_Banco_de_Doação.md` e `Especificacao_API_REST_DoaI.html`
 
 ## Visão Geral
@@ -49,7 +52,7 @@ Regra de negócio:
 - o mesmo usuário não pode denunciar o mesmo alvo novamente enquanto houver denúncia `EM_ANALISE`
 - a denúncia deve ser criada com status `EM_ANALISE`
 - a data do registro deve ser persistida
-- a administração pode ser notificada para análise posterior
+- os administradores ativos recebem uma notificação best-effort para análise posterior
 
 Resposta esperada:
 - `201 Created` com a denúncia criada
@@ -155,6 +158,7 @@ Regra de negócio:
 - a exclusão só pode ocorrer enquanto a denúncia estiver `EM_ANALISE`
 - denúncias `PROCEDENTE` e `IMPROCEDENTE` não podem ser removidas pelo usuário
 - a remoção deve ser bloqueada se a administração já tiver iniciado ou concluído a análise
+- a condição de ID, autor e status é verificada atomicamente na exclusão
 
 Resposta esperada:
 - `200 OK` com confirmação da remoção
@@ -171,9 +175,10 @@ Endurecimentos implementados:
 - usuario nao pode denunciar a si mesmo;
 - indices unicos parciais impedem denuncia duplicada `EM_ANALISE` do mesmo denunciante contra o mesmo item ou usuario;
 - atualizacao e remocao usam operacoes condicionais que exigem status `EM_ANALISE`;
+- nova denuncia gera notificacao best-effort para cada administrador ativo;
 - resolucao administrativa foi centralizada no modulo de Administracao para sempre gerar auditoria;
 - somente uma resolucao concorrente pode vencer;
-- denuncia procedente aplica moderacao condicional e compensacao em caso de falha de auditoria;
+- denuncia procedente aplica moderacao condicional e auditoria na mesma transacao Prisma;
 - denunciante e alvo afetado recebem notificacoes de resultado;
 - respostas usam projecoes explicitas para limitar dados do denunciante, alvo, item e administrador.
 
@@ -185,13 +190,14 @@ Respostas adicionais:
 
 Riscos de deploy:
 
-- antes de criar os indices unicos, devem ser auditadas denuncias duplicadas `EM_ANALISE`;
-- sem transacoes MongoDB, uma queda entre moderacao e auditoria pode exigir reconciliacao manual.
+- migrations devem ser aplicadas antes de iniciar a API;
+- notificacoes permanecem best-effort e podem exigir reenvio manual se a integracao falhar depois do commit.
 
 Evidencia automatizada:
 
 - validacao real confirmou indice unico e somente uma resolucao concorrente;
-- testes unitarios conjuntos dos tres Services: **68 testes aprovados**;
-- testes de endpoint conjuntos dos tres modulos: **48 testes aprovados**;
-- suite integrada do projeto: **26 suites e 226 testes aprovados**;
+- recorte focado de Administracao, Interesse e Denuncia: **8 suites e 123 testes aprovados**;
+- Services alvo: **97,51% de statements**, **85,35% de branches**, **100% de funcoes** e **97,50% de linhas**;
+- smoke PostgreSQL aprovou migrations, conexao, repositories, relacoes e rollback;
+- suite global: **343 de 345 testes aprovados**; as 2 falhas restantes estao fora destes modulos, em Usuario e Perfil;
 - Controller e router de Denuncia: **100% das linhas** na cobertura focada da branch de endpoints.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import AdministracaoService from "../../services/AdministracaoService.js";
+import logger from "../../utils/logger.js";
 import { createAdminUser, createRegularUser, testIds } from "../test.js";
 
 describe("AdministracaoService", () => {
@@ -10,6 +11,7 @@ describe("AdministracaoService", () => {
   let interesseRepository;
   let avaliacaoRepository;
   let notificacaoService;
+  let transactionManager;
   let service;
 
   beforeEach(() => {
@@ -60,6 +62,9 @@ describe("AdministracaoService", () => {
     notificacaoService = {
       criarNotificacoesComSeguranca: jest.fn().mockResolvedValue([]),
     };
+    transactionManager = {
+      run: jest.fn(async (operation) => operation()),
+    };
 
     service = new AdministracaoService({
       administracaoRepository,
@@ -69,6 +74,7 @@ describe("AdministracaoService", () => {
       interesseRepository,
       avaliacaoRepository,
       notificacaoService,
+      transactionManager,
     });
   });
 
@@ -115,7 +121,7 @@ describe("AdministracaoService", () => {
     expect(resultado).toMatchObject({ situacao: "SUSPENSO" });
   });
 
-  test("Deve compensar bloqueio quando o registro de auditoria falhar", async () => {
+  test("Deve abortar a transação de bloqueio quando o registro de auditoria falhar", async () => {
     const erroAuditoria = new Error("auditoria indisponível");
     usuarioRepository.buscarPorId.mockResolvedValue({
       _id: testIds.usuario,
@@ -123,9 +129,10 @@ describe("AdministracaoService", () => {
       motivo_suspensao: null,
       suspensao_ate: null,
     });
-    usuarioRepository.atualizarSeSituacao
-      .mockResolvedValueOnce({ _id: testIds.usuario, situacao: "SUSPENSO" })
-      .mockResolvedValueOnce({ _id: testIds.usuario, situacao: "ATIVO" });
+    usuarioRepository.atualizarSeSituacao.mockResolvedValue({
+      _id: testIds.usuario,
+      situacao: "SUSPENSO",
+    });
     administracaoRepository.criar.mockRejectedValue(erroAuditoria);
 
     await expect(
@@ -136,20 +143,8 @@ describe("AdministracaoService", () => {
       )
     ).rejects.toBe(erroAuditoria);
 
-    expect(usuarioRepository.atualizarSeSituacao).toHaveBeenNthCalledWith(
-      2,
-      testIds.usuario,
-      "SUSPENSO",
-      {
-        situacao: "ATIVO",
-        motivo_suspensao: null,
-        suspensao_ate: null,
-      },
-      {
-        motivo_suspensao: "Violação das regras",
-        suspensao_ate: null,
-      }
-    );
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(usuarioRepository.atualizarSeSituacao).toHaveBeenCalledTimes(1);
   });
 
   test("Deve impedir listagem para usuário sem perfil administrativo", async () => {
@@ -357,7 +352,7 @@ describe("AdministracaoService", () => {
     expect(administracaoRepository.criar).not.toHaveBeenCalled();
   });
 
-  test("Deve compensar alvo e denúncia quando auditoria da resolução falhar", async () => {
+  test("Deve abortar a transação da resolução quando a auditoria falhar", async () => {
     const erroAuditoria = new Error("auditoria indisponível");
     denunciaRepository.buscarPorIdDetalhado.mockResolvedValue({
       _id: testIds.denuncia,
@@ -369,16 +364,18 @@ describe("AdministracaoService", () => {
       acao_tomada: null,
       data_analise: null,
     });
-    denunciaRepository.atualizarSeStatus
-      .mockResolvedValueOnce({ _id: testIds.denuncia, status: "PROCEDENTE" })
-      .mockResolvedValueOnce({ _id: testIds.denuncia, status: "EM_ANALISE" });
+    denunciaRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.denuncia,
+      status: "PROCEDENTE",
+    });
     itemDoacaoRepository.buscarPorId.mockResolvedValue({
       _id: testIds.item,
       status: "DISPONIVEL",
     });
-    itemDoacaoRepository.atualizarSeStatus
-      .mockResolvedValueOnce({ _id: testIds.item, status: "CANCELADO" })
-      .mockResolvedValueOnce({ _id: testIds.item, status: "DISPONIVEL" });
+    itemDoacaoRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.item,
+      status: "CANCELADO",
+    });
     administracaoRepository.criar.mockRejectedValue(erroAuditoria);
 
     await expect(
@@ -389,22 +386,9 @@ describe("AdministracaoService", () => {
       )
     ).rejects.toBe(erroAuditoria);
 
-    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenNthCalledWith(
-      2,
-      testIds.item,
-      "CANCELADO",
-      { status: "DISPONIVEL" }
-    );
-    expect(denunciaRepository.atualizarSeStatus).toHaveBeenNthCalledWith(
-      2,
-      testIds.denuncia,
-      "PROCEDENTE",
-      expect.objectContaining({
-        status: "EM_ANALISE",
-        admin_id: null,
-      }),
-      { admin_id: testIds.admin }
-    );
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenCalledTimes(1);
+    expect(denunciaRepository.atualizarSeStatus).toHaveBeenCalledTimes(1);
   });
 
   test("Deve bloquear inativação automática quando existem doações em andamento", async () => {
@@ -473,9 +457,50 @@ describe("AdministracaoService", () => {
       })
     );
     expect(resultado).toMatchObject({ situacao: "INATIVO" });
+    expect(transactionManager.run).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" },
+    );
   });
 
-  test("Deve compensar usuário e itens quando auditoria da inativação falhar", async () => {
+  test("Deve abortar se uma doação entrar em andamento dentro da transação", async () => {
+    usuarioRepository.buscarPorId.mockResolvedValue({
+      _id: testIds.usuario,
+      situacao: "ATIVO",
+    });
+    itemDoacaoRepository.buscarEmAndamentoPorUsuario
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ _id: testIds.item, status: "RESERVADO" }]);
+    itemDoacaoRepository.listarDisponiveisPorUsuario.mockResolvedValue([]);
+
+    await expect(
+      service.inativarUsuario(testIds.usuario, {}, createAdminUser()),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      customMessage: "O usuário possui doações em andamento e não pode ser inativado automaticamente.",
+    });
+
+    expect(usuarioRepository.atualizarSeSituacao).not.toHaveBeenCalled();
+    expect(administracaoRepository.criar).not.toHaveBeenCalled();
+  });
+
+  test("Deve converter conflito serializável da inativação em resposta de domínio", async () => {
+    usuarioRepository.buscarPorId.mockResolvedValue({
+      _id: testIds.usuario,
+      situacao: "ATIVO",
+    });
+    itemDoacaoRepository.buscarEmAndamentoPorUsuario.mockResolvedValue([]);
+    transactionManager.run.mockRejectedValue({ code: "P2034" });
+
+    await expect(
+      service.inativarUsuario(testIds.usuario, {}, createAdminUser()),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      customMessage: "O estado do usuário ou de suas doações mudou durante a inativação. Tente novamente.",
+    });
+  });
+
+  test("Deve abortar a transação de inativação quando a auditoria falhar", async () => {
     const erroAuditoria = new Error("auditoria indisponível");
     usuarioRepository.buscarPorId.mockResolvedValue({
       _id: testIds.usuario,
@@ -487,38 +512,23 @@ describe("AdministracaoService", () => {
     itemDoacaoRepository.listarDisponiveisPorUsuario.mockResolvedValue([
       { _id: testIds.item, status: "DISPONIVEL" },
     ]);
-    itemDoacaoRepository.atualizarSeStatus
-      .mockResolvedValueOnce({ _id: testIds.item, status: "CANCELADO" })
-      .mockResolvedValueOnce({ _id: testIds.item, status: "DISPONIVEL" });
-    usuarioRepository.atualizarSeSituacao
-      .mockResolvedValueOnce({ _id: testIds.usuario, situacao: "INATIVO" })
-      .mockResolvedValueOnce({ _id: testIds.usuario, situacao: "ATIVO" });
+    itemDoacaoRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.item,
+      status: "CANCELADO",
+    });
+    usuarioRepository.atualizarSeSituacao.mockResolvedValue({
+      _id: testIds.usuario,
+      situacao: "INATIVO",
+    });
     administracaoRepository.criar.mockRejectedValue(erroAuditoria);
 
     await expect(
       service.inativarUsuario(testIds.usuario, {}, createAdminUser())
     ).rejects.toBe(erroAuditoria);
 
-    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenNthCalledWith(
-      2,
-      testIds.item,
-      "CANCELADO",
-      { status: "DISPONIVEL" }
-    );
-    expect(usuarioRepository.atualizarSeSituacao).toHaveBeenNthCalledWith(
-      2,
-      testIds.usuario,
-      "INATIVO",
-      {
-        situacao: "ATIVO",
-        motivo_suspensao: null,
-        suspensao_ate: null,
-      },
-      {
-        motivo_suspensao: null,
-        suspensao_ate: null,
-      }
-    );
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenCalledTimes(1);
+    expect(usuarioRepository.atualizarSeSituacao).toHaveBeenCalledTimes(1);
   });
 
   test("Deve bloquear operação administrativa de administrador suspenso", async () => {
@@ -638,9 +648,45 @@ describe("AdministracaoService", () => {
         referencia_id: testIds.item,
       }),
     ]);
+    expect(interesseRepository.listarAtivosPorItem.mock.invocationCallOrder[0])
+      .toBeGreaterThan(administracaoRepository.criar.mock.invocationCallOrder[0]);
+  });
+
+  test("Cancelamento administrativo grava o motivo e avisa o doador", async () => {
+    itemDoacaoRepository.buscarPorId.mockResolvedValue({
+      _id: testIds.item,
+      titulo: "Cadeira",
+      status: "DISPONIVEL",
+      usuario_id: testIds.doador,
+    });
+    itemDoacaoRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.item,
+      status: "CANCELADO",
+    });
+    interesseRepository.listarAtivosPorItem.mockResolvedValue([]);
+    administracaoRepository.criar.mockResolvedValue({ _id: testIds.administracao });
+
+    await service.cancelarItem(testIds.item, { motivo: "Anúncio fora das regras." }, createAdminUser());
+
+    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenCalledWith(
+      testIds.item,
+      "DISPONIVEL",
+      { status: "CANCELADO", motivo_cancelamento: "Anúncio fora das regras." },
+    );
+    expect(administracaoRepository.criar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo_acao: "CANCELAMENTO_ITEM", justificativa: "Anúncio fora das regras." }),
+    );
+    expect(notificacaoService.criarNotificacoesComSeguranca).toHaveBeenCalledWith([
+      expect.objectContaining({
+        usuario_id: testIds.doador,
+        tipo: "ITEM_CANCELADO",
+        mensagem: expect.stringContaining("Motivo: Anúncio fora das regras."),
+      }),
+    ]);
   });
 
   test("Falha ao consultar destinatários não deve impedir cancelamento administrativo", async () => {
+    const aviso = jest.spyOn(logger, "warn").mockImplementation(() => logger);
     itemDoacaoRepository.buscarPorId.mockResolvedValue({
       _id: testIds.item,
       titulo: "Cadeira",
@@ -658,6 +704,11 @@ describe("AdministracaoService", () => {
     await expect(
       service.cancelarItem(testIds.item, {}, createAdminUser())
     ).resolves.toMatchObject({ status: "CANCELADO" });
+    expect(aviso).toHaveBeenCalledWith(
+      "Falha ao listar interesses ativos do item para notificação.",
+      { erro: "consulta indisponível" },
+    );
+    aviso.mockRestore();
   });
 
   test("Deve notificar interessados dos itens cancelados ao inativar usuário", async () => {
@@ -669,13 +720,6 @@ describe("AdministracaoService", () => {
       _id: testIds.usuario,
       situacao: "INATIVO",
     });
-    itemDoacaoRepository.listarPorUsuario.mockResolvedValue([
-      {
-        _id: testIds.item,
-        titulo: "Cadeira",
-        status: "DISPONIVEL",
-      },
-    ]);
     itemDoacaoRepository.buscarEmAndamentoPorUsuario.mockResolvedValue([]);
     itemDoacaoRepository.listarDisponiveisPorUsuario.mockResolvedValue([
       {
@@ -709,6 +753,8 @@ describe("AdministracaoService", () => {
         referencia_id: testIds.item,
       }),
     ]);
+    expect(interesseRepository.listarAtivosPorItem.mock.invocationCallOrder[0])
+      .toBeGreaterThan(administracaoRepository.criar.mock.invocationCallOrder[0]);
   });
 
   test("Deve impedir auto-suspensão ao resolver denúncia contra o próprio administrador", async () => {
@@ -842,15 +888,14 @@ describe("AdministracaoService", () => {
     )).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  test("Deve rejeitar corrida de bloqueio e falha de compensacao", async () => {
+  test("Deve rejeitar corrida de bloqueio e propagar falha de auditoria", async () => {
     usuarioRepository.buscarPorId.mockResolvedValue({
       _id: testIds.usuario,
       situacao: "ATIVO",
     });
     usuarioRepository.atualizarSeSituacao
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ _id: testIds.usuario, situacao: "SUSPENSO" })
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce({ _id: testIds.usuario, situacao: "SUSPENSO" });
 
     await expect(service.bloquearUsuario(
       testIds.usuario,
@@ -864,10 +909,12 @@ describe("AdministracaoService", () => {
       testIds.usuario,
       { justificativa: "Segunda tentativa" },
       createAdminUser()
-    )).rejects.toThrow("Falha ao compensar bloqueio sem registro de auditoria.");
+    )).rejects.toThrow("auditoria indisponivel");
+
+    expect(usuarioRepository.atualizarSeSituacao).toHaveBeenCalledTimes(2);
   });
 
-  test("Deve compensar itens quando a inativacao perder a corrida", async () => {
+  test("Deve abortar a transação quando a inativação perder a corrida", async () => {
     usuarioRepository.buscarPorId.mockResolvedValue({
       _id: testIds.usuario,
       situacao: "ATIVO",
@@ -876,20 +923,17 @@ describe("AdministracaoService", () => {
     itemDoacaoRepository.listarDisponiveisPorUsuario.mockResolvedValue([
       { _id: testIds.item, status: "DISPONIVEL" },
     ]);
-    itemDoacaoRepository.atualizarSeStatus
-      .mockResolvedValueOnce({ _id: testIds.item, status: "CANCELADO" })
-      .mockResolvedValueOnce({ _id: testIds.item, status: "DISPONIVEL" });
+    itemDoacaoRepository.atualizarSeStatus.mockResolvedValue({
+      _id: testIds.item,
+      status: "CANCELADO",
+    });
     usuarioRepository.atualizarSeSituacao.mockResolvedValue(null);
 
     await expect(service.inativarUsuario(testIds.usuario, {}, createAdminUser()))
       .rejects.toMatchObject({ statusCode: 409 });
 
-    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenNthCalledWith(
-      2,
-      testIds.item,
-      "CANCELADO",
-      { status: "DISPONIVEL" }
-    );
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(itemDoacaoRepository.atualizarSeStatus).toHaveBeenCalledTimes(1);
   });
 
   test("Deve resolver denuncia sem repetir moderacao de alvo ja tratado", async () => {
@@ -933,5 +977,121 @@ describe("AdministracaoService", () => {
 
     expect(itemDoacaoRepository.atualizarSeStatus).not.toHaveBeenCalled();
     expect(usuarioRepository.atualizarSeSituacao).not.toHaveBeenCalled();
+    expect(administracaoRepository.criar).toHaveBeenCalledTimes(2);
+    expect(administracaoRepository.criar.mock.calls.every(([registro]) =>
+      registro.tipo_acao === "RESOLUCAO_DENUNCIA"
+    )).toBe(true);
+  });
+
+  test.each([
+    ["2026-11-01T00:00:00.000Z", "Descrição livre do administrador"],
+    [null, "Descrição livre do administrador"],
+    ["2026-11-01T00:00:00.000Z", null],
+  ])(
+    "Deve auditar suspensão efetiva e prazo %s sem alterar descrição %s da resolução",
+    async (prazo, descricao) => {
+      const denuncia = {
+        _id: testIds.denuncia, status: "EM_ANALISE", tipo_alvo: "USUARIO",
+        alvo_usuario_id: testIds.doador, denunciante_id: testIds.usuario,
+      };
+      denunciaRepository.buscarPorIdDetalhado.mockResolvedValue(denuncia);
+      denunciaRepository.atualizarSeStatus.mockResolvedValue({ ...denuncia, status: "PROCEDENTE" });
+      usuarioRepository.buscarPorId.mockResolvedValue({ _id: testIds.doador, situacao: "ATIVO" });
+      usuarioRepository.atualizarSeSituacao.mockImplementation(async (id, _situacao, dados) => ({ _id: id, ...dados }));
+      let dentroDaTransacao = false;
+      transactionManager.run.mockImplementation(async operation => {
+        dentroDaTransacao = true;
+        try { return await operation(); }
+        finally { dentroDaTransacao = false; }
+      });
+      administracaoRepository.criar.mockImplementation(async dados => {
+        expect(dentroDaTransacao).toBe(true);
+        return dados;
+      });
+
+      await service.resolverDenuncia(testIds.denuncia, {
+        resultado: "PROCEDENTE", acao_tomada: descricao, suspensao_ate: prazo,
+      }, createAdminUser());
+
+      expect(usuarioRepository.atualizarSeSituacao).toHaveBeenCalledWith(testIds.doador, "ATIVO",
+        expect.objectContaining({ situacao: "SUSPENSO", suspensao_ate: prazo }));
+      expect(administracaoRepository.criar).toHaveBeenCalledTimes(2);
+      expect(administracaoRepository.criar).toHaveBeenCalledWith(expect.objectContaining({
+        tipo_acao: "BLOQUEIO_USUARIO", tipo_alvo: "USUARIO", alvo_id: testIds.doador,
+        suspensao_ate: prazo, acao_tomada: "Usuário suspenso.",
+        justificativa: `Denúncia procedente ${testIds.denuncia}.`,
+      }));
+      expect(administracaoRepository.criar).toHaveBeenCalledWith(expect.objectContaining({
+        tipo_acao: "RESOLUCAO_DENUNCIA", alvo_id: testIds.denuncia,
+        acao_tomada: descricao,
+      }));
+      expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test("Deve auditar cancelamento efetivo mesmo sem descrição opcional", async () => {
+    const denuncia = { _id: testIds.denuncia, status: "EM_ANALISE", tipo_alvo: "ITEM", alvo_item_id: testIds.item };
+    denunciaRepository.buscarPorIdDetalhado.mockResolvedValue(denuncia);
+    denunciaRepository.atualizarSeStatus.mockResolvedValue({ ...denuncia, status: "PROCEDENTE" });
+    itemDoacaoRepository.buscarPorId.mockResolvedValue({ _id: testIds.item, status: "DISPONIVEL" });
+    itemDoacaoRepository.atualizarSeStatus.mockResolvedValue({ _id: testIds.item, status: "CANCELADO" });
+    administracaoRepository.criar.mockImplementation(async dados => dados);
+
+    await service.resolverDenuncia(testIds.denuncia, { resultado: "PROCEDENTE" }, createAdminUser());
+
+    expect(administracaoRepository.criar).toHaveBeenCalledTimes(2);
+    expect(administracaoRepository.criar).toHaveBeenCalledWith(expect.objectContaining({
+      tipo_acao: "CANCELAMENTO_ITEM", tipo_alvo: "ITEM", alvo_id: testIds.item,
+      acao_tomada: "Item cancelado.", suspensao_ate: null,
+    }));
+    expect(administracaoRepository.criar).toHaveBeenCalledWith(expect.objectContaining({
+      tipo_acao: "RESOLUCAO_DENUNCIA", acao_tomada: null,
+    }));
+  });
+
+  test("Denúncia improcedente deve registrar somente a resolução", async () => {
+    const denuncia = { _id: testIds.denuncia, status: "EM_ANALISE", tipo_alvo: "USUARIO", alvo_usuario_id: testIds.doador };
+    denunciaRepository.buscarPorIdDetalhado.mockResolvedValue(denuncia);
+    denunciaRepository.atualizarSeStatus.mockResolvedValue({ ...denuncia, status: "IMPROCEDENTE" });
+    administracaoRepository.criar.mockImplementation(async dados => dados);
+
+    await service.resolverDenuncia(testIds.denuncia, {
+      resultado: "IMPROCEDENTE", suspensao_ate: "2026-11-01T00:00:00.000Z",
+    }, createAdminUser());
+
+    expect(usuarioRepository.atualizarSeSituacao).not.toHaveBeenCalled();
+    expect(administracaoRepository.criar).toHaveBeenCalledTimes(1);
+    expect(administracaoRepository.criar).toHaveBeenCalledWith(expect.objectContaining({
+      tipo_acao: "RESOLUCAO_DENUNCIA", resultado_denuncia: "IMPROCEDENTE",
+    }));
+  });
+
+  test.each([1, 2])("Falha no registro de auditoria %s deve abortar a transação antes dos efeitos externos", async (falhaNaChamada) => {
+    const denuncia = { _id: testIds.denuncia, status: "EM_ANALISE", tipo_alvo: "USUARIO", alvo_usuario_id: testIds.doador };
+    denunciaRepository.buscarPorIdDetalhado.mockResolvedValue(denuncia);
+    denunciaRepository.atualizarSeStatus.mockResolvedValue({ ...denuncia, status: "PROCEDENTE" });
+    usuarioRepository.buscarPorId.mockResolvedValue({ _id: testIds.doador, situacao: "ATIVO" });
+    usuarioRepository.atualizarSeSituacao.mockResolvedValue({ _id: testIds.doador, situacao: "SUSPENSO" });
+    const erroAuditoria = new Error("Escrita de auditoria indisponível");
+    let chamadas = 0, erroTransacao;
+    administracaoRepository.criar.mockImplementation(async dados => {
+      if (++chamadas === falhaNaChamada) throw erroAuditoria;
+      return dados;
+    });
+    transactionManager.run.mockImplementation(async operation => {
+      try { return await operation(); }
+      catch (erro) { erroTransacao = erro; throw erro; }
+    });
+    service.autenticacaoService = { revogarSessoesUsuario: jest.fn() };
+
+    await expect(service.resolverDenuncia(testIds.denuncia, { resultado: "PROCEDENTE" }, createAdminUser()))
+      .rejects.toBe(erroAuditoria);
+
+    expect(erroTransacao).toBe(erroAuditoria);
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(denunciaRepository.atualizarSeStatus).toHaveBeenCalledTimes(1);
+    expect(usuarioRepository.atualizarSeSituacao).toHaveBeenCalledTimes(1);
+    expect(service.autenticacaoService.revogarSessoesUsuario).not.toHaveBeenCalled();
+    expect(notificacaoService.criarNotificacoesComSeguranca).not.toHaveBeenCalled();
   });
 });

@@ -1,62 +1,152 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import ItemDoacaoRepository from "../../repositories/ItemDoacaoRepository.js";
 import { testIds } from "../test.js";
 
+function attachClient(repository, client) {
+  Object.defineProperty(repository, "client", { value: client, configurable: true });
+}
+
+function makeTransactionRepository(record) {
+  const update = jest.fn().mockResolvedValue(record);
+  const findUnique = jest.fn().mockResolvedValue(record);
+  const tx = { itemDoacao: { update, findUnique } };
+  return {
+    client: { $transaction: (callback) => callback(tx) },
+    update,
+    findUnique,
+  };
+}
+
 describe("ItemDoacaoRepository - consistência de interesse", () => {
-  const repository = new ItemDoacaoRepository();
+  test("condiciona edição com fotos ao snapshot e grava relações na mesma operação", async () => {
+    const repository = new ItemDoacaoRepository();
+    const fake = makeTransactionRepository({ id: testIds.item, status: "DISPONIVEL", fotos: [] });
+    attachClient(repository, fake.client);
+    const foto = { url: "/nova.jpg", ordem: 0 };
 
-  afterEach(() => {
-    jest.restoreAllMocks();
+    await repository.atualizarSeStatus(testIds.item, "DISPONIVEL", {
+      titulo: "Novo", fotos: [foto],
+    }, { usuario_id: testIds.usuario, interesse_aceito_id: null });
+
+    expect(fake.update).toHaveBeenCalledWith({
+      where: { id: testIds.item, AND: [{ status: "DISPONIVEL", usuario_id: testIds.usuario, interesse_aceito_id: null }] },
+      data: { titulo: "Novo", fotos: { deleteMany: {}, create: [foto] } },
+      include: { fotos: { orderBy: { ordem: "asc" } } },
+    });
+    expect(fake.findUnique).not.toHaveBeenCalled();
   });
 
-  test("Deve reservar somente item ainda disponível e sem interesse aceito", () => {
-    const query = { exec: jest.fn() };
-    const spy = jest.spyOn(repository.model, "findOneAndUpdate").mockReturnValue(query);
+  test("condição perdida retorna null sem segunda escrita", async () => {
+    const repository = new ItemDoacaoRepository();
+    const fake = makeTransactionRepository(null);
+    fake.update.mockRejectedValue(Object.assign(new Error("Condição alterada"), { code: "P2025" }));
+    attachClient(repository, fake.client);
 
-    const resultado = repository.reservarSeDisponivel(
+    await expect(repository.atualizarSeStatus(testIds.item, "RESERVADO", {
+      status: "AGUARDANDO_CONFIRMACAO",
+    })).resolves.toBeNull();
+    expect(fake.update).toHaveBeenCalledTimes(1);
+    expect(fake.findUnique).not.toHaveBeenCalled();
+  });
+
+  test("falhas de persistência não são convertidas em conflito", async () => {
+    const repository = new ItemDoacaoRepository();
+    const fake = makeTransactionRepository(null);
+    const error = new Error("Persistência indisponível");
+    fake.update.mockRejectedValue(error);
+    attachClient(repository, fake.client);
+    await expect(repository.atualizarSeStatus(testIds.item, "RESERVADO", {
+      status: "AGUARDANDO_CONFIRMACAO",
+    })).rejects.toBe(error);
+  });
+
+  test("reserva somente item disponível e sem interesse aceito", async () => {
+    const repository = new ItemDoacaoRepository();
+    const fake = makeTransactionRepository({
+      id: testIds.item,
+      status: "RESERVADO",
+      interesse_aceito_id: testIds.administracao,
+      fotos: [],
+    });
+    attachClient(repository, fake.client);
+
+    const resultado = await repository.reservarSeDisponivel(
       testIds.item,
-      testIds.administracao
+      testIds.administracao,
     );
 
-    expect(spy).toHaveBeenCalledWith(
-      {
-        _id: testIds.item,
-        status: "DISPONIVEL",
-        $or: [
-          { interesse_aceito_id: null },
-          { interesse_aceito_id: { $exists: false } },
-        ],
+    expect(fake.update).toHaveBeenCalledWith({
+      where: {
+        id: testIds.item,
+        AND: [{ status: "DISPONIVEL", interesse_aceito_id: null }],
       },
-      {
-        $set: {
-          status: "RESERVADO",
-          interesse_aceito_id: testIds.administracao,
-        },
-      },
-      { new: true, runValidators: true }
-    );
-    expect(resultado).toBe(query);
-  });
-
-  test("Deve liberar somente a reserva vinculada ao interesse informado", () => {
-    const query = { exec: jest.fn() };
-    const spy = jest.spyOn(repository.model, "findOneAndUpdate").mockReturnValue(query);
-
-    repository.liberarReservaDoInteresse(testIds.item, testIds.administracao);
-
-    expect(spy).toHaveBeenCalledWith(
-      {
-        _id: testIds.item,
+      include: { fotos: { orderBy: { ordem: "asc" } } },
+      data: {
         status: "RESERVADO",
         interesse_aceito_id: testIds.administracao,
       },
-      {
-        $set: {
-          status: "DISPONIVEL",
-          interesse_aceito_id: null,
-        },
-      },
-      { new: true, runValidators: true }
+    });
+    expect(resultado).toMatchObject({
+      _id: testIds.item,
+      status: "RESERVADO",
+      interesse_aceito_id: testIds.administracao,
+    });
+  });
+
+  test("libera somente a reserva vinculada ao interesse informado", async () => {
+    const repository = new ItemDoacaoRepository();
+    const fake = makeTransactionRepository({
+      id: testIds.item,
+      status: "DISPONIVEL",
+      interesse_aceito_id: null,
+      fotos: [],
+    });
+    attachClient(repository, fake.client);
+
+    await repository.liberarReservaDoInteresse(
+      testIds.item,
+      testIds.administracao,
     );
+
+    expect(fake.update).toHaveBeenCalledWith({
+      where: {
+        id: testIds.item,
+        AND: [{ status: "RESERVADO", interesse_aceito_id: testIds.administracao }],
+      },
+      include: { fotos: { orderBy: { ordem: "asc" } } },
+      data: {
+        status: "DISPONIVEL",
+        interesse_aceito_id: null,
+      },
+    });
+  });
+});
+
+describe("ItemDoacaoRepository - upload sob lock", () => {
+  function uploadRepository(record) {
+    const repository = new ItemDoacaoRepository();
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: "item" }]),
+      itemDoacao: { findUnique: jest.fn().mockResolvedValue(record) },
+      fotoItemDoacao: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    attachClient(repository, { $transaction: callback => callback(tx) });
+    return { repository, tx };
+  }
+  test.each([
+    [{ usuario_id: "other", status: "DISPONIVEL", fotos: [] }, 403],
+    [{ usuario_id: "owner", status: "RESERVADO", fotos: [] }, 400],
+    [{ usuario_id: "owner", status: "DISPONIVEL", fotos: Array(5).fill({ ordem: 1 }) }, 400],
+  ])("rechecks changed owner, status and count before inserting", async (record, statusCode) => {
+    const { repository, tx } = uploadRepository(record);
+    await expect(repository.adicionarFotos("item", [{ url: "/uploads/itens/a.png" }], "owner")).rejects.toMatchObject({ statusCode });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.fotoItemDoacao.createMany).not.toHaveBeenCalled();
+  });
+  test("assigns order from locked current photo set", async () => {
+    const { repository, tx } = uploadRepository({ id: "item", usuario_id: "owner", status: "DISPONIVEL", fotos: [{ ordem: 4 }] });
+    await repository.adicionarFotos("item", [{ url: "/uploads/itens/a.png", ordem: 1 }], "owner");
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.itemDoacao.findUnique.mock.invocationCallOrder[0]);
+    expect(tx.fotoItemDoacao.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ ordem: 5 })] });
   });
 });

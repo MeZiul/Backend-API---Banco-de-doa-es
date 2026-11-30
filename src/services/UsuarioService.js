@@ -1,17 +1,20 @@
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { CustomError } from "../utils/helpers/index.js";
-import { Admin } from "mongodb";
+import { normalizarCPF, validarCPF } from "../utils/verificarCPF.js";
 
+const VERSAO_TERMOS = "1.0";
 class UsuarioService {
   constructor({
     usuarioRepository,
     itemDoacaoRepository,
     avaliacaoRepository,
+    autenticacaoService,
+    transactionManager = { run: (operation) => operation() },
   }) {
     this.repository = usuarioRepository;
     this.itemDoacaoRepository = itemDoacaoRepository;
     this.avaliacaoRepository = avaliacaoRepository;
+    this.autenticacaoService = autenticacaoService;
+    this.transactionManager = transactionManager;
   }
 
   async cadastrar(dados) {
@@ -19,137 +22,117 @@ class UsuarioService {
     if (emailExiste) {
       throw new CustomError({
         statusCode: 409,
+        errorType: 'emailAlreadyExists',
+        field: 'email',
+        customMessage: 'E-mail já cadastrado. Faça login ou recupere sua senha.'
+      });
+    }
+
+    const cpfValidado = await validarCPF(dados.cpf);
+    if (!cpfValidado) {
+      throw new CustomError({
+        statusCode: 400,
+        customMessage: "CPF inválido.",
+      });
+    }
+
+    const cpf = normalizarCPF(dados.cpf);
+    const cpfExiste = await this.repository.buscarPorCpf(cpf);
+    if (cpfExiste) {
+      throw new CustomError({
+        statusCode: 409,
+        errorType: 'cpfAlreadyExists',
+        field: 'cpf',
+        customMessage: 'CPF já cadastrado. Faça login ou recupere sua senha.'
+      });
+    }
+
+    let authUser;
+    try {
+      authUser = await this.autenticacaoService.cadastrar({ ...dados, cpf });
+    } catch (error) {
+      // Better Auth pode ocultar o erro unique do Prisma durante um cadastro concorrente.
+      const cpfCadastrado = await this.repository.buscarPorCpf(cpf);
+      if (cpfCadastrado) {
+        throw new CustomError({
+          statusCode: 409,
+          errorType: 'cpfAlreadyExists',
+          field: 'cpf',
+          customMessage: 'CPF já cadastrado. Faça login ou recupere sua senha.'
+        });
+      }
+      throw error;
+    }
+    const usuarioCriado = await this.repository.buscarPorId(authUser.id);
+
+    if (!usuarioCriado) {
+      throw new CustomError({
+        statusCode: 409,
         customMessage:
           "E-mail já cadastrado. Faça login ou recupere sua senha.",
       });
     }
 
-    const cpfExiste = await this.repository.buscarPorCpf(dados.cpf);
-    if (cpfExiste) {
-      throw new CustomError({
-        statusCode: 409,
-        customMessage: "CPF já cadastrado. Faça login ou recupere sua senha.",
-      });
-    }
-
-    const senha = await bcrypt.hash(dados.senha, 10);
-
-    return this.repository.criar({
-      ...dados,
-      senha,
-      perfil: "USUARIO",
-      situacao: "ATIVO",
-    });
+    return usuarioCriado;
   }
 
-  async login(email, senha) {
-    const usuario = await this.repository.buscarPorEmailComSenha(email);
+  async completarCadastro(id, dados) {
+    const usuario = await this.ensureExists(id);
 
-    if (!usuario) {
-      throw new CustomError({
-        statusCode: 401,
-        customMessage: "E-mail ou senha incorretos.",
-      });
-    }
-
-    const senhaCorreta = await bcrypt.compare(senha, usuario.senha);
-    if (!senhaCorreta) {
-      throw new CustomError({
-        statusCode: 401,
-        customMessage: "E-mail ou senha incorretos.",
-      });
-    }
-
-    if (usuario.situacao === "SUSPENSO") {
-      throw new CustomError({
-        statusCode: 403,
-        customMessage: `Conta suspensa até ${usuario.suspensao_ate?.toLocaleDateString("pt-BR")}. Motivo: ${usuario.motivo_suspensao}`,
-      });
-    }
-
-    if (usuario.situacao === "INATIVO") {
-      throw new CustomError({
-        statusCode: 403,
-        customMessage: "Conta inativa.",
-      });
-    }
-
-    const token = jwt.sign(
-      {
-        id: usuario._id,
-        nome: usuario.nome,
-        email: usuario.email,
-        perfil: usuario.perfil,
-        situacao: usuario.situacao,
-      },
-      process.env.JWT_SECRET_ACCESS_TOKEN,
-      { expiresIn: process.env.JWT_ACCESS_TOKEN_EXPIRATION || "15m" },
-    );
-    const refreshToken = jwt.sign(
-      {
-        id: usuario._id,
-        nome: usuario.nome,
-        email: usuario.email,
-        perfil: usuario.perfil,
-      },
-      process.env.JWT_SECRET_REFRESH_TOKEN,
-      { expiresIn: process.env.JWT_REFRESH_TOKEN_EXPIRATION || "7d" },
-    );
-
-    const removerSenha = usuario.toObject();
-    delete removerSenha.senha;
-
-    return { token, refreshToken, usuario: removerSenha };
-  }
-
-  async esqueciSenha(email) {
-    const usuario = await this.repository.buscarPorEmail(email);
-
-    if (!usuario) {
-      return {
-        message: "Se o e-mail estiver cadastrado, voce recebera as instrucoes.",
-      };
-    }
-
-    const crypto = await import("crypto");
-    const token = crypto.randomBytes(32).toString("hex");
-    const expira = new Date(Date.now() + 60 * 60 * 1000);
-
-    await this.repository.atualizar(usuario._id, {
-      token_redefinicao: token,
-      token_redefinicao_expira: expira,
-    });
-
-    return {
-      message: "Se o e-mail estiver cadastrado, voce recebera as instrucoes.",
-      token,
-    };
-  }
-
-  async refreshToken({ id, nome, email, perfil }) {
-    const usuario = await this.repository.buscarPorId(id);
-
-    if (!usuario) {
-      throw new CustomError({
-        statusCode: 401,
-        customMessage: "Usuário não encontrado.",
-      });
-    }
-
+    // Somente contas ativas podem concluir o cadastro
     if (usuario.situacao !== "ATIVO") {
-      throw new CustomError({
-        statusCode: 403,
-        customMessage: "Conta inativa ou suspensa.",
-      });
+      throw new CustomError({ statusCode: 403, customMessage: "Esta conta não possui permissão para completar o cadastro" });
     }
 
-    const novoToken = jwt.sign(
-      { id, nome, email, perfil },
-      process.env.JWT_SECRET_ACCESS_TOKEN,
-      { expiresIn: process.env.JWT_ACCESS_TOKEN_EXPIRATION || "24h" },
-    );
+    // Impede que a operação seja utilizada para alterar um cadastro concluído
+    if (usuario.cadastro_completo) {
+      throw new CustomError({ statusCode: 409, customMessage: "O cadastro deste usuário já está completo" });
+    }
 
-    return novoToken;
+    // Confirma o aceite dos termos
+    if (dados.termos !== true) {
+      throw new CustomError({ statusCode: 400, field: "termos", customMessage: "É necessário aceitar os termos de uso" });
+    }
+
+    // Valida e normaliza o CPF
+    if (!validarCPF(dados.cpf)) {
+      throw new CustomError({ statusCode: 400, field: "cpf", customMessage: "CPF inválido" });
+    }
+
+    const cpf = normalizarCPF(dados.cpf);
+    const cpfExiste = await this.repository.buscarPorCpf(cpf);
+
+    // Permite um CPF que já pertença ao próprio usuário
+    if (cpfExiste && String(cpfExiste._id) !== String(id)) {
+      throw new CustomError({ statusCode: 409, errorType: "cpfAlreadyExists", field: "cpf", customMessage: "CPF já cadastrado" });
+    }
+
+    let usuarioAtualizado;
+
+    try {
+      usuarioAtualizado = await this.repository.completarCadastro(id, {
+        cpf,
+        telefone: dados.telefone,
+        cidade: dados.cidade,
+        uf: dados.uf,
+        termos_aceitos_em: new Date(),
+        versao_termos: VERSAO_TERMOS,
+      });
+    } catch (error) {
+      // Trata conflitos de unicidade durante requisições simultâneas
+      if (error?.code === 11000 || error?.code === "P2002") {
+        throw new CustomError({ statusCode: 409, errorType: "cpfAlreadyExists", field: "cpf", customMessage: "CPF já cadastrado" });
+      }
+
+      throw error;
+    }
+
+    // Protege contra alterações concorrentes no estado da conta
+    if (!usuarioAtualizado) {
+      throw new CustomError({ statusCode: 409, customMessage: "Não foi possível completar o cadastro. Verifique a situação atual da conta" });
+    }
+
+    return usuarioAtualizado;
   }
 
   async atualizar(id, dados, actor = null) {
@@ -162,45 +145,32 @@ class UsuarioService {
       });
     }
 
-    delete dados.cpf;
-    delete dados.perfil;
-    delete dados.situacao;
-    delete dados.senha;
+    const { senha, cpf, perfil, situacao, ...dadosPermitidos } = dados;
 
-    if (dados.email) {
-      const emailExiste = await this.repository.buscarPorEmail(dados.email);
+    if (dadosPermitidos.email) {
+      const emailExiste = await this.repository.buscarPorEmail(dadosPermitidos.email);
       if (emailExiste && emailExiste._id.toString() !== id) {
         throw new CustomError({
           statusCode: 409,
-          customMessage: "Este e-mail está em uso .",
+          errorType: 'emailAlreadyExists',
+          field: 'email',
+          customMessage: 'Este e-mail já está em uso.'
         });
       }
     }
 
-    return this.repository.atualizar(id, dados);
-  }
+    return this.transactionManager.run(async () => {
+      const usuarioAtualizado = await this.repository.atualizar(
+        id,
+        dadosPermitidos,
+      );
 
-  async redefinirSenha(token, novaSenha) {
-    const usuario = await this.repository.buscarPorTokenRedefinicao(token);
+      if (senha) {
+        await this.autenticacaoService.atualizarSenhaUsuario(id, senha);
+      }
 
-    if (!usuario) {
-      throw new CustomError({
-        statusCode: 400,
-        customMessage: "Token inválido ou expirado.",
-      });
-    }
-
-    if (usuario.token_redefinicao_expira < new Date()) {
-      throw new CustomError({
-        statusCode: 400,
-        customMessage: "Token expirado",
-      });
-    }
-
-    const senha = await bcrypt.hash(novaSenha, 10);
-    await this.repository.atualizarSenha(usuario._id, senha);
-
-    return { message: "Senha redefinida com sucesso." };
+      return usuarioAtualizado;
+    });
   }
 
   async excluir(id, senha, actor = null) {
@@ -212,10 +182,10 @@ class UsuarioService {
       });
     }
 
-    const usuario = await this.repository.buscarPorEmailComSenha(
-      usuarioExiste.email,
+    const senhaCorreta = await this.autenticacaoService.verificarSenhaUsuario(
+      id,
+      senha,
     );
-    const senhaCorreta = await bcrypt.compare(senha, usuario.senha);
     if (!senhaCorreta) {
       throw new CustomError({
         statusCode: 401,
@@ -233,17 +203,20 @@ class UsuarioService {
       });
     }
 
-    await this.repository.atualizar(id, {
-      situacao: "INATIVO",
-      nome: "Usuário Removido",
-      email: `removido_${id}@exemplo.com`,
-      cpf: `removido_${id}`,
-      telefone: null,
-      foto_perfil: null,
-      bio: null,
-    });
+    await this.transactionManager.run(async () => {
+      await this.repository.atualizar(id, {
+        situacao: "INATIVO",
+        nome: "Usuário Removido",
+        email: `removido_${id}@exemplo.com`,
+        cpf: `removido_${id}`,
+        telefone: null,
+        foto_perfil: null,
+        bio: null,
+      });
 
-    await this.itemDoacaoRepository.cancelarItensPorUsuario(id);
+      await this.itemDoacaoRepository.cancelarItensPorUsuario(id);
+      await this.autenticacaoService.revogarSessoesUsuario(id);
+    });
 
     return { message: "Conta excluída com sucesso." };
   }
@@ -265,11 +238,14 @@ class UsuarioService {
       });
     }
 
-    return this.repository.atualizar(id, {
+    const usuarioSuspenso = await this.repository.atualizar(id, {
       situacao: "SUSPENSO",
       motivo_suspensao: motivo,
       suspensao_ate: new Date(suspensao_ate),
     });
+
+    await this.autenticacaoService.revogarSessoesUsuario(id);
+    return usuarioSuspenso;
   }
 
   async reativar(id) {

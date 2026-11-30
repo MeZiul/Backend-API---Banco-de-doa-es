@@ -10,7 +10,7 @@ Validar o ciclo completo de manifestacao de interesse, incluindo autorizacao, es
 
 - Testes unitarios do `InteresseService` com repositories e dependencias mockadas.
 - Testes de endpoint com router real, JWT, schemas Zod e Service mockado.
-- Validacao real descartavel para indice unico e corrida de aceite na branch funcional.
+- Validacao real descartavel no PostgreSQL de teste para indices, repositories e rollback transacional.
 
 Arquivos:
 
@@ -31,6 +31,7 @@ src/tests/routes/interesse.spec.js
 - Aceite reserva o item e recusa os demais pendentes.
 - Somente o interessado pode cancelar.
 - Cancelamento de interesse aceito reabre o item.
+- Criacao, aceite e cancelamento aceito atualizam interesse e item na mesma transacao Prisma.
 - Eventos relevantes geram notificacoes best-effort.
 - A consulta de interessados de um item exige usuario ativo e somente pode ser feita pelo doador proprietario.
 
@@ -55,12 +56,11 @@ Branch de consistencia `132-interesse-consistencia-concorrencia`:
 
 Validacao integrada final:
 
-- suite conjunta dos tres Services: **68 testes aprovados**;
-- Services alvo: **96,16% de statements**, **97,16% de funcoes**, **96,30% de linhas** e **84,67% de branches**.
-
-- suite conjunta dos tres modulos: **48 testes de endpoint aprovados**;
+- recorte focado dos tres modulos, incluindo Services, endpoints e repositories alterados: **8 suites e 123 testes aprovados**;
+- Services alvo: **97,51% de statements**, **100% de funcoes**, **97,50% de linhas** e **85,35% de branches**;
 - Controllers e routers alvo com **100% de linhas**.
-- suite completa: **26 suites e 226 testes aprovados**.
+- smoke PostgreSQL: migrations, conexao, repositories, relacoes e rollback aprovados;
+- suite global: **343 de 345 testes aprovados**; as 2 falhas restantes estao fora destes modulos, em Usuario e Perfil.
 
 ## 6. Comandos
 

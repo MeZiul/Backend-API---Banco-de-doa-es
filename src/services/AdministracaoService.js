@@ -1,5 +1,6 @@
-import { CustomError, messages } from "../utils/helpers/index.js";
+import { CustomError, messages, getEntityId, getActorId, ensureAdmin, ensureActorAtivo, createConflictError, findOrThrow, criarNotificacao, notificar } from "../utils/helpers/index.js";
 import { REFERENCIAS_NOTIFICACAO, TIPOS_NOTIFICACAO } from "../constants/notificacoes.js";
+import logger from "../utils/logger.js";
 
 class AdministracaoService {
     constructor({
@@ -10,6 +11,8 @@ class AdministracaoService {
         interesseRepository,
         avaliacaoRepository,
         notificacaoService,
+        autenticacaoService = null,
+        transactionManager,
     }) {
         this.repository = administracaoRepository;
         this.usuarioRepository = usuarioRepository;
@@ -18,6 +21,8 @@ class AdministracaoService {
         this.interesseRepository = interesseRepository;
         this.avaliacaoRepository = avaliacaoRepository;
         this.notificacaoService = notificacaoService;
+        this.autenticacaoService = autenticacaoService;
+        this.transactionManager = transactionManager;
     }
 
     async listar({ filtros = {}, page = 1, limit = 15 }, usuario) {
@@ -145,19 +150,6 @@ class AdministracaoService {
                 motivo_suspensao: justificativa,
                 suspensao_ate: suspensaoAte,
             }),
-            compensar: () => this.usuarioRepository.atualizarSeSituacao(
-                usuarioId,
-                "SUSPENSO",
-                {
-                    situacao: usuario.situacao,
-                    motivo_suspensao: usuario.motivo_suspensao ?? null,
-                    suspensao_ate: usuario.suspensao_ate ?? null,
-                },
-                {
-                    motivo_suspensao: justificativa,
-                    suspensao_ate: suspensaoAte,
-                }
-            ),
             auditoria: {
                 administrador_id: this.getActorId(usuarioAdmin),
                 tipo_acao: "BLOQUEIO_USUARIO",
@@ -169,8 +161,9 @@ class AdministracaoService {
                 acao_tomada: dados.acao_tomada ?? dados.acaoTomada ?? "Usuário suspenso.",
             },
             mensagemConflito: "A situação do usuário foi alterada por outra operação.",
-            mensagemCompensacao: "Falha ao compensar bloqueio sem registro de auditoria.",
         });
+
+        await this.revogarSessoes(usuarioId);
 
         await this.notificar([
             this.criarNotificacao({
@@ -204,19 +197,6 @@ class AdministracaoService {
                 motivo_suspensao: null,
                 suspensao_ate: null,
             }),
-            compensar: () => this.usuarioRepository.atualizarSeSituacao(
-                usuarioId,
-                "ATIVO",
-                {
-                    situacao: "SUSPENSO",
-                    motivo_suspensao: usuario.motivo_suspensao ?? null,
-                    suspensao_ate: usuario.suspensao_ate ?? null,
-                },
-                {
-                    motivo_suspensao: null,
-                    suspensao_ate: null,
-                }
-            ),
             auditoria: {
                 administrador_id: this.getActorId(usuarioAdmin),
                 tipo_acao: "DESBLOQUEIO_USUARIO",
@@ -226,7 +206,6 @@ class AdministracaoService {
                 acao_tomada: dados.acao_tomada ?? dados.acaoTomada ?? "Usuário reativado.",
             },
             mensagemConflito: "A situação do usuário foi alterada por outra operação.",
-            mensagemCompensacao: "Falha ao compensar desbloqueio sem registro de auditoria.",
         });
 
         await this.notificar([
@@ -262,72 +241,75 @@ class AdministracaoService {
             );
         }
 
-        const itensParaNotificar = await this.listarItensCancelaveisComInteresses(usuarioIdNormalizado);
-        const itensCancelados = await this.cancelarItensDisponiveisDoUsuario(usuarioIdNormalizado);
-        let usuarioAtualizado;
+        let resultadoTransacao;
 
         try {
-            usuarioAtualizado = await this.usuarioRepository.atualizarSeSituacao(
-                usuarioId,
-                usuario.situacao,
-                {
-                    situacao: "INATIVO",
-                    motivo_suspensao: null,
-                    suspensao_ate: null,
+            resultadoTransacao = await this.transactionManager.run(async () => {
+                const itensCancelados = await this.cancelarItensDisponiveisDoUsuario(
+                    usuarioIdNormalizado
+                );
+                const itensEmAndamentoNaTransacao = await this.itemDoacaoRepository
+                    .buscarEmAndamentoPorUsuario(usuarioIdNormalizado);
+
+                if (itensEmAndamentoNaTransacao.length > 0) {
+                    throw this.createConflictError(
+                        "O usuário possui doações em andamento e não pode ser inativado automaticamente."
+                    );
                 }
-            );
 
-            if (!usuarioAtualizado) {
-                throw this.createConflictError("A situação do usuário foi alterada por outra operação.");
-            }
-
-            await this.registrarAcao({
-                administrador_id: this.getActorId(usuarioAdmin),
-                tipo_acao: "INATIVACAO_USUARIO",
-                tipo_alvo: "USUARIO",
-                alvo_id: usuarioIdNormalizado,
-                resposta_administrativa: dados.resposta_administrativa ?? dados.respostaAdministrativa ?? null,
-                acao_tomada: dados.acao_tomada ?? dados.acaoTomada ?? "Usuário inativado administrativamente.",
-            });
-        } catch (error) {
-            const compensacoes = this.criarCompensacoesItens(itensCancelados);
-
-            if (usuarioAtualizado) {
-                compensacoes.push(() => this.usuarioRepository.atualizarSeSituacao(
+                const usuarioInativado = await this.usuarioRepository.atualizarSeSituacao(
                     usuarioId,
-                    "INATIVO",
+                    usuario.situacao,
                     {
-                        situacao: usuario.situacao,
-                        motivo_suspensao: usuario.motivo_suspensao ?? null,
-                        suspensao_ate: usuario.suspensao_ate ?? null,
-                    },
-                    {
+                        situacao: "INATIVO",
                         motivo_suspensao: null,
                         suspensao_ate: null,
                     }
-                ));
+                );
+
+                if (!usuarioInativado) {
+                    throw this.createConflictError(
+                        "A situação do usuário foi alterada por outra operação."
+                    );
+                }
+
+                await this.registrarAcao({
+                    administrador_id: this.getActorId(usuarioAdmin),
+                    tipo_acao: "INATIVACAO_USUARIO",
+                    tipo_alvo: "USUARIO",
+                    alvo_id: usuarioIdNormalizado,
+                    resposta_administrativa: dados.resposta_administrativa ?? dados.respostaAdministrativa ?? null,
+                    acao_tomada: dados.acao_tomada ?? dados.acaoTomada ?? "Usuário inativado administrativamente.",
+                });
+
+                return { usuarioInativado, itensCancelados };
+            }, { isolationLevel: "Serializable" });
+        } catch (error) {
+            if (error?.code === "P2034") {
+                throw this.createConflictError(
+                    "O estado do usuário ou de suas doações mudou durante a inativação. Tente novamente."
+                );
             }
 
-            await this.executarCompensacoes(
-                compensacoes,
-                "Falha ao compensar inativação sem registro de auditoria."
-            );
             throw error;
         }
 
-        for (const { item, interessesAtivos } of itensParaNotificar) {
+        for (const item of resultadoTransacao.itensCancelados) {
+            const interessesAtivos = await this.listarInteressesAtivosDoItem(
+                this.getEntityId(item)
+            );
             await this.notificarCancelamentoItem(item, interessesAtivos);
         }
 
-        return usuarioAtualizado;
+        await this.revogarSessoes(usuarioIdNormalizado);
+
+        return resultadoTransacao.usuarioInativado;
     }
 
     async cancelarItem(itemId, dados = {}, usuarioAdmin) {
         this.ensureAdmin(usuarioAdmin);
 
         const item = await this.ensureItemExists(itemId);
-        const interessesAtivos = await this.listarInteressesAtivosDoItem(itemId);
-
         if (item.status === "CANCELADO") {
             throw this.createConflictError("O item já está cancelado.");
         }
@@ -335,23 +317,23 @@ class AdministracaoService {
         const itemAtualizado = await this.executarAcaoAuditavel({
             executar: () => this.itemDoacaoRepository.atualizarSeStatus(itemId, item.status, {
                 status: "CANCELADO",
-            }),
-            compensar: () => this.itemDoacaoRepository.atualizarSeStatus(itemId, "CANCELADO", {
-                status: item.status,
+                motivo_cancelamento: dados.motivo ?? null,
             }),
             auditoria: {
                 administrador_id: this.getActorId(usuarioAdmin),
                 tipo_acao: "CANCELAMENTO_ITEM",
                 tipo_alvo: "ITEM",
                 alvo_id: this.getEntityId(item),
+                justificativa: dados.motivo ?? null,
                 resposta_administrativa: dados.resposta_administrativa ?? dados.respostaAdministrativa ?? null,
                 acao_tomada: dados.acao_tomada ?? dados.acaoTomada ?? "Item cancelado administrativamente.",
             },
             mensagemConflito: "O status do item foi alterado por outra operação.",
-            mensagemCompensacao: "Falha ao compensar cancelamento sem registro de auditoria.",
         });
 
+        const interessesAtivos = await this.listarInteressesAtivosDoItem(itemId);
         await this.notificarCancelamentoItem(item, interessesAtivos);
+        await this.notificarDoadorCancelamento(item, dados.motivo);
 
         return itemAtualizado;
     }
@@ -376,10 +358,6 @@ class AdministracaoService {
             });
         }
 
-        const interessesAtivos = resultado === "PROCEDENTE" && denuncia.tipo_alvo === "ITEM"
-            ? await this.listarInteressesAtivosDoItem(this.getEntityId(denuncia.alvo_item_id))
-            : [];
-
         if (resultado === "PROCEDENTE" && denuncia.tipo_alvo === "USUARIO") {
             this.ensureAlvoDiferenteDoAtor(
                 this.getEntityId(denuncia.alvo_usuario_id),
@@ -391,27 +369,37 @@ class AdministracaoService {
         const actorId = this.getActorId(usuarioAdmin);
         const respostaAdmin = dados.resposta_administrativa ?? dados.respostaAdministrativa ?? dados.resposta_admin ?? dados.respostaAdmin ?? null;
         const acaoTomada = dados.acao_tomada ?? dados.acaoTomada ?? null;
-        const denunciaAtualizada = await this.denunciaRepository.atualizarSeStatus(
-            denunciaId,
-            "EM_ANALISE",
-            {
-                status: resultado,
-                admin_id: actorId,
-                resposta_admin: respostaAdmin,
-                acao_tomada: acaoTomada,
-                data_analise: new Date(),
+        const denunciaAtualizada = await this.transactionManager.run(async () => {
+            const denunciaResolvida = await this.denunciaRepository.atualizarSeStatus(
+                denunciaId,
+                "EM_ANALISE",
+                {
+                    status: resultado,
+                    admin_id: actorId,
+                    resposta_admin: respostaAdmin,
+                    acao_tomada: acaoTomada,
+                    data_analise: new Date(),
+                }
+            );
+
+            if (!denunciaResolvida) {
+                throw this.createConflictError("A denúncia não está mais em análise.");
             }
-        );
 
-        if (!denunciaAtualizada) {
-            throw this.createConflictError("A denúncia não está mais em análise.");
-        }
-
-        let compensacaoAlvo;
-
-        try {
             if (resultado === "PROCEDENTE") {
-                compensacaoAlvo = await this.aplicarAcaoProcedente(denuncia, dados);
+                const alvoAlterado = await this.aplicarAcaoProcedente(denuncia, dados);
+                if (alvoAlterado) {
+                    const suspensao = denuncia.tipo_alvo === "USUARIO";
+                    await this.registrarAcao({
+                        administrador_id: actorId,
+                        tipo_acao: suspensao ? "BLOQUEIO_USUARIO" : "CANCELAMENTO_ITEM",
+                        tipo_alvo: denuncia.tipo_alvo,
+                        alvo_id: this.getEntityId(alvoAlterado),
+                        justificativa: `Denúncia procedente ${this.getEntityId(denuncia)}.`,
+                        suspensao_ate: suspensao ? alvoAlterado.suspensao_ate ?? null : null,
+                        acao_tomada: suspensao ? "Usuário suspenso." : "Item cancelado.",
+                    });
+                }
             }
 
             await this.registrarAcao({
@@ -423,36 +411,20 @@ class AdministracaoService {
                 resposta_administrativa: respostaAdmin,
                 acao_tomada: acaoTomada,
             });
-        } catch (error) {
-            const compensacoes = [
-                () => this.denunciaRepository.atualizarSeStatus(
-                    denunciaId,
-                    resultado,
-                    {
-                        status: "EM_ANALISE",
-                        admin_id: denuncia.admin_id?._id ?? denuncia.admin_id ?? null,
-                        resposta_admin: denuncia.resposta_admin ?? null,
-                        acao_tomada: denuncia.acao_tomada ?? null,
-                        data_analise: denuncia.data_analise ?? null,
-                    },
-                    { admin_id: actorId }
-                ),
-            ];
 
-            if (compensacaoAlvo) {
-                compensacoes.unshift(compensacaoAlvo);
-            }
+            return denunciaResolvida;
+        });
 
-            await this.executarCompensacoes(
-                compensacoes,
-                "Falha ao compensar resolução de denúncia."
-            );
-            throw error;
+        if (resultado === "PROCEDENTE" && denuncia.tipo_alvo === "USUARIO") {
+            await this.revogarSessoes(this.getEntityId(denuncia.alvo_usuario_id));
         }
 
         await this.notificarResultadoDenuncia(denuncia, resultado);
 
         if (resultado === "PROCEDENTE" && denuncia.tipo_alvo === "ITEM") {
+            const interessesAtivos = await this.listarInteressesAtivosDoItem(
+                this.getEntityId(denuncia.alvo_item_id)
+            );
             await this.notificarCancelamentoItem(denuncia.alvo_item_id, interessesAtivos);
         }
 
@@ -478,11 +450,7 @@ class AdministracaoService {
                 throw this.createConflictError("O status do item denunciado foi alterado por outra operação.");
             }
 
-            return () => this.itemDoacaoRepository.atualizarSeStatus(
-                itemId,
-                "CANCELADO",
-                { status: item.status }
-            );
+            return itemAtualizado;
         }
 
         if (denuncia.tipo_alvo === "USUARIO") {
@@ -505,19 +473,7 @@ class AdministracaoService {
                 throw this.createConflictError("A situação do usuário denunciado foi alterada por outra operação.");
             }
 
-            return () => this.usuarioRepository.atualizarSeSituacao(
-                usuarioId,
-                "SUSPENSO",
-                {
-                    situacao: usuario.situacao,
-                    motivo_suspensao: usuario.motivo_suspensao ?? null,
-                    suspensao_ate: usuario.suspensao_ate ?? null,
-                },
-                {
-                    motivo_suspensao: motivoSuspensao,
-                    suspensao_ate: suspensaoAte,
-                }
-            );
+            return usuarioAtualizado;
         }
 
         return null;
@@ -527,83 +483,41 @@ class AdministracaoService {
         const itens = await this.itemDoacaoRepository.listarDisponiveisPorUsuario(usuarioId);
         const itensCancelados = [];
 
-        try {
-            for (const item of itens) {
-                const itemId = this.getEntityId(item);
-                const itemAtualizado = await this.itemDoacaoRepository.atualizarSeStatus(
-                    itemId,
-                    "DISPONIVEL",
-                    { status: "CANCELADO" }
-                );
-
-                if (!itemAtualizado) {
-                    throw this.createConflictError(
-                        "Um item do usuário mudou de status durante a inativação."
-                    );
-                }
-
-                itensCancelados.push({
-                    id: itemId,
-                    statusOriginal: "DISPONIVEL",
-                });
-            }
-        } catch (error) {
-            await this.executarCompensacoes(
-                this.criarCompensacoesItens(itensCancelados),
-                "Falha ao compensar cancelamento parcial dos itens do usuário."
+        for (const item of itens) {
+            const itemId = this.getEntityId(item);
+            const itemAtualizado = await this.itemDoacaoRepository.atualizarSeStatus(
+                itemId,
+                "DISPONIVEL",
+                { status: "CANCELADO" }
             );
-            throw error;
+
+            if (!itemAtualizado) {
+                throw this.createConflictError(
+                    "Um item do usuário mudou de status durante a inativação."
+                );
+            }
+
+            itensCancelados.push(itemAtualizado);
         }
 
         return itensCancelados;
     }
 
-    criarCompensacoesItens(itensCancelados) {
-        return itensCancelados.map(({ id, statusOriginal }) => {
-            return () => this.itemDoacaoRepository.atualizarSeStatus(
-                id,
-                "CANCELADO",
-                { status: statusOriginal }
-            );
-        });
-    }
-
     async executarAcaoAuditavel({
         executar,
-        compensar,
         auditoria,
         mensagemConflito,
-        mensagemCompensacao,
     }) {
-        const resultado = await executar();
+        return this.transactionManager.run(async () => {
+            const resultado = await executar();
 
-        if (!resultado) {
-            throw this.createConflictError(mensagemConflito);
-        }
+            if (!resultado) {
+                throw this.createConflictError(mensagemConflito);
+            }
 
-        try {
             await this.registrarAcao(auditoria);
-        } catch (error) {
-            await this.executarCompensacoes([compensar], mensagemCompensacao);
-            throw error;
-        }
-
-        return resultado;
-    }
-
-    async executarCompensacoes(compensacoes, mensagemFalha) {
-        if (compensacoes.length === 0) {
-            return;
-        }
-
-        const resultados = await Promise.allSettled(compensacoes.map((compensar) => compensar()));
-        const compensacaoIncompleta = resultados.some((resultado) => {
-            return resultado.status === "rejected" || resultado.value == null;
+            return resultado;
         });
-
-        if (compensacaoIncompleta) {
-            throw new Error(mensagemFalha);
-        }
     }
 
     async registrarAcao(dados) {
@@ -612,6 +526,12 @@ class AdministracaoService {
             alvo_model: this.getAlvoModel(dados.tipo_alvo),
             data_acao: new Date(),
         });
+    }
+
+    async revogarSessoes(usuarioId) {
+        if (this.autenticacaoService?.revogarSessoesUsuario) {
+            await this.autenticacaoService.revogarSessoesUsuario(usuarioId);
+        }
     }
 
     async ensureExists(id) {
@@ -628,70 +548,27 @@ class AdministracaoService {
     }
 
     async ensureUsuarioExists(id) {
-        const usuario = await this.usuarioRepository.buscarPorId(id);
-
-        if (!usuario) {
-            throw new CustomError({
-                statusCode: 404,
-                customMessage: messages.error.resourceNotFound("Usuário"),
-            });
-        }
-
-        return usuario;
+        return findOrThrow(() => this.usuarioRepository.buscarPorId(id), "Usuário");
     }
 
     async ensureItemExists(id) {
-        const item = await this.itemDoacaoRepository.buscarPorId(id);
-
-        if (!item) {
-            throw new CustomError({
-                statusCode: 404,
-                customMessage: messages.error.resourceNotFound("Item"),
-            });
-        }
-
-        return item;
+        return findOrThrow(() => this.itemDoacaoRepository.buscarPorId(id), "Item");
     }
 
     async ensureDenunciaExists(id) {
-        const denuncia = await this.denunciaRepository.buscarPorIdDetalhado(id);
-
-        if (!denuncia) {
-            throw new CustomError({
-                statusCode: 404,
-                customMessage: messages.error.resourceNotFound("Denúncia"),
-            });
-        }
-
-        return denuncia;
+        return findOrThrow(() => this.denunciaRepository.buscarPorIdDetalhado(id), "Denúncia");
     }
 
     ensureAdmin(usuario) {
-        this.ensureActorAtivo(usuario);
-        const papeis = Array.isArray(usuario?.papeis) ? usuario.papeis : [];
-
-        if (usuario?.perfil !== "ADMINISTRADOR" && !papeis.includes("ADMINISTRADOR")) {
-            throw new CustomError({
-                statusCode: 403,
-                customMessage: "Apenas administradores podem realizar esta operação.",
-            });
-        }
+        return ensureAdmin(usuario);
     }
 
     createConflictError(customMessage) {
-        return new CustomError({
-            statusCode: 409,
-            customMessage,
-        });
+        return createConflictError(customMessage);
     }
 
     ensureActorAtivo(usuario) {
-        if (usuario?.situacao && usuario.situacao !== "ATIVO") {
-            throw new CustomError({
-                statusCode: 403,
-                customMessage: "Somente usuários ativos podem realizar operações protegidas.",
-            });
-        }
+        return ensureActorAtivo(usuario);
     }
 
     ensureAlvoDiferenteDoAtor(usuarioId, usuarioAdmin, acao) {
@@ -704,60 +581,21 @@ class AdministracaoService {
     }
 
     getActorId(usuario) {
-        const actorId = usuario?.id || usuario?._id?.toString?.();
-
-        if (!actorId) {
-            throw new CustomError({
-                statusCode: 401,
-                customMessage: "Usuário autenticado não informado.",
-            });
-        }
-
-        return actorId.toString();
+        return getActorId(usuario);
     }
 
     getEntityId(entidade) {
-        const entityId = entidade?._id ?? entidade;
-        return entityId?.toString?.() ?? entityId;
+        return getEntityId(entidade);
     }
 
     async listarInteressesAtivosDoItem(itemId) {
-        if (!this.interesseRepository?.listarAtivosPorItem) {
-            return [];
-        }
-
         try {
             return await this.interesseRepository.listarAtivosPorItem(itemId);
-        } catch {
+        } catch (erro) {
+            // O cancelamento continua; só os avisos aos interessados deixam de sair.
+            logger.warn("Falha ao listar interesses ativos do item para notificação.", { erro: erro.message });
             return [];
         }
-    }
-
-    async listarItensCancelaveisComInteresses(usuarioId) {
-        if (!this.itemDoacaoRepository?.listarPorUsuario) {
-            return [];
-        }
-
-        const statusCancelaveis = new Set([
-            "DISPONIVEL",
-            "RESERVADO",
-            "AGUARDANDO_CONFIRMACAO",
-        ]);
-        let itens;
-
-        try {
-            itens = await this.itemDoacaoRepository.listarPorUsuario(usuarioId);
-        } catch {
-            return [];
-        }
-        const itensCancelaveis = itens.filter((item) => statusCancelaveis.has(item.status));
-
-        return Promise.all(
-            itensCancelaveis.map(async (item) => ({
-                item,
-                interessesAtivos: await this.listarInteressesAtivosDoItem(this.getEntityId(item)),
-            }))
-        );
     }
 
     async notificarCancelamentoItem(item, interessesAtivos) {
@@ -774,6 +612,24 @@ class AdministracaoService {
                 referenciaId: itemId,
             }))
         );
+    }
+
+    // O doador precisa saber por que o anúncio saiu do ar.
+    async notificarDoadorCancelamento(item, motivo) {
+        const doadorId = this.getEntityId(item?.usuario_id);
+        if (!doadorId) return;
+
+        const tituloItem = item?.titulo ? ` "${item.titulo}"` : "";
+        await this.notificar([
+            this.criarNotificacao({
+                usuarioId: doadorId,
+                tipo: TIPOS_NOTIFICACAO.ITEM_CANCELADO,
+                titulo: "Anúncio cancelado pela moderação",
+                mensagem: `Seu anúncio${tituloItem} foi cancelado pela administração.${motivo ? ` Motivo: ${motivo}` : ""}`,
+                referenciaTipo: REFERENCIAS_NOTIFICACAO.ITEM,
+                referenciaId: this.getEntityId(item),
+            }),
+        ]);
     }
 
     async notificarResultadoDenuncia(denuncia, resultado) {
@@ -818,27 +674,12 @@ class AdministracaoService {
         return null;
     }
 
-    criarNotificacao({ usuarioId, tipo, titulo, mensagem, referenciaTipo, referenciaId }) {
-        return {
-            usuario_id: this.getEntityId(usuarioId),
-            tipo,
-            titulo,
-            mensagem,
-            referencia_tipo: referenciaTipo,
-            referencia_id: this.getEntityId(referenciaId),
-        };
+    criarNotificacao(dados) {
+        return criarNotificacao(dados);
     }
 
     async notificar(notificacoes) {
-        if (notificacoes.length === 0) {
-            return [];
-        }
-
-        try {
-            return await this.notificacaoService?.criarNotificacoesComSeguranca?.(notificacoes);
-        } catch {
-            return [];
-        }
+        return notificar(this.notificacaoService, notificacoes);
     }
 
     getAlvoModel(tipoAlvo) {

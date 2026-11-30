@@ -21,7 +21,7 @@ const administracaoSchemas = {
     AdministracaoUsuarioResumo: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439012" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             nome: { type: "string", example: "Usuário Moderado" },
             email: { type: "string", format: "email", example: "usuario@email.com" },
             perfil: { type: "string", enum: ["USUARIO", "ADMINISTRADOR"], nullable: true },
@@ -31,7 +31,7 @@ const administracaoSchemas = {
     AdministracaoItemResumo: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439015" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             titulo: { type: "string", example: "Notebook usado" },
             status: {
                 type: "string",
@@ -53,7 +53,7 @@ const administracaoSchemas = {
     AdministracaoDenunciaResumo: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439016" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             tipo_alvo: { type: "string", enum: ["ITEM", "USUARIO"] },
             status: { type: "string", enum: ["EM_ANALISE", "PROCEDENTE", "IMPROCEDENTE"] },
             motivo: {
@@ -61,9 +61,9 @@ const administracaoSchemas = {
                 enum: ["CONTEUDO_INAPROPRIADO", "ITEM_PROIBIDO", "FRAUDE", "ASSEDIO", "SPAM", "OUTRO"],
                 nullable: true,
             },
-            denunciante_id: { type: "string", example: "507f1f77bcf86cd799439012" },
+            denunciante_id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             alvo_item_id: { $ref: "#/components/schemas/AdministracaoItemResumo" },
-            alvo_usuario_id: { type: "string", nullable: true, example: "507f1f77bcf86cd799439013" },
+            alvo_usuario_id: { type: "string", nullable: true, example: "550e8400-e29b-41d4-a716-446655440000" },
             data_denuncia: { type: "string", format: "date-time" },
             data_analise: { type: "string", format: "date-time", nullable: true },
         },
@@ -71,10 +71,10 @@ const administracaoSchemas = {
     AdministracaoInteresseHistorico: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439018" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             item_id: { $ref: "#/components/schemas/AdministracaoItemResumo" },
-            usuario_interessado_id: { type: "string", example: "507f1f77bcf86cd799439012" },
-            usuario_doador_id: { type: "string", example: "507f1f77bcf86cd799439013" },
+            usuario_interessado_id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
+            usuario_doador_id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             status: { type: "string", enum: ["PENDENTE", "ACEITO", "RECUSADO", "CANCELADO", "EXPIRADO"] },
             data_interesse: { type: "string", format: "date-time" },
             data_resposta: { type: "string", format: "date-time", nullable: true },
@@ -84,7 +84,7 @@ const administracaoSchemas = {
     AdministracaoAvaliacaoHistorico: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439019" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             item_id: { $ref: "#/components/schemas/AdministracaoItemResumo" },
             avaliador_id: { $ref: "#/components/schemas/AdministracaoUsuarioResumo" },
             avaliado_id: { $ref: "#/components/schemas/AdministracaoUsuarioResumo" },
@@ -121,7 +121,7 @@ const administracaoSchemas = {
     AdministracaoListagem: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439017" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             administrador_id: { $ref: "#/components/schemas/AdministracaoUsuarioResumo" },
             tipo_acao: {
                 type: "string",
@@ -181,7 +181,7 @@ const administracaoSchemas = {
     AdministracaoUsuarioResultado: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439012" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             nome: { type: "string", example: "Usuário Moderado" },
             email: { type: "string", format: "email", example: "usuario@email.com" },
             perfil: { type: "string", enum: ["USUARIO", "ADMINISTRADOR"] },
@@ -204,21 +204,22 @@ const administracaoSchemas = {
     AdministracaoItemResultado: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439015" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             titulo: { type: "string", example: "Notebook usado" },
             status: {
                 type: "string",
                 enum: ["DISPONIVEL", "RESERVADO", "AGUARDANDO_CONFIRMACAO", "DOADO", "CANCELADO"],
                 example: "CANCELADO",
             },
+            motivo_cancelamento: { type: "string", nullable: true, example: "Anúncio fora das regras da plataforma." },
         },
     },
     AdministracaoDenunciaResultado: {
         type: "object",
         properties: {
-            _id: { type: "string", example: "507f1f77bcf86cd799439016" },
+            _id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             status: { type: "string", enum: ["EM_ANALISE", "PROCEDENTE", "IMPROCEDENTE"], example: "PROCEDENTE" },
-            admin_id: { type: "string", example: "507f1f77bcf86cd799439011" },
+            admin_id: { type: "string", example: "550e8400-e29b-41d4-a716-446655440000" },
             resposta_admin: { type: "string", nullable: true },
             acao_tomada: { type: "string", nullable: true },
             data_analise: { type: "string", format: "date-time", nullable: true },
@@ -228,6 +229,45 @@ const administracaoSchemas = {
     AdministracaoUsuariosPaginado: paginatedSchema("#/components/schemas/AdministracaoUsuarioResultado"),
     AdministracaoItensPaginado: paginatedSchema("#/components/schemas/AdministracaoItemResultado"),
     AdministracaoDenunciasPaginado: paginatedSchema("#/components/schemas/AdministracaoDenunciaResultado"),
+    MetricasAdmin: {
+        type: "object",
+        properties: {
+            usuarios: { type: "integer", example: 42, description: "Usuários cadastrados (todas as situações)" },
+            ativos: { type: "integer", example: 38, description: "Usuários na situação ATIVO" },
+            itens: { type: "integer", example: 120, description: "Itens em todos os status" },
+            disponiveis: { type: "integer", example: 57, description: "Itens DISPONIVEL" },
+            doados: { type: "integer", example: 31, description: "Itens DOADO" },
+            denuncias: { type: "integer", example: 4, description: "Denúncias EM_ANALISE" },
+            usuarios_por_situacao: contagemPorEstado(["ATIVO", "SUSPENSO", "INATIVO"], "Usuários por situação"),
+            itens_por_status: contagemPorEstado(["DISPONIVEL", "RESERVADO", "AGUARDANDO_CONFIRMACAO", "DOADO", "CANCELADO"], "Itens por status"),
+            interesses_por_status: contagemPorEstado(["PENDENTE", "ACEITO", "RECUSADO", "CANCELADO", "EXPIRADO"], "Interesses por status"),
+            denuncias_por_status: contagemPorEstado(["EM_ANALISE", "PROCEDENTE", "IMPROCEDENTE"], "Denúncias por status"),
+            novos_por_mes: {
+                type: "array",
+                description: "Cadastros dos últimos 6 meses, incluindo o atual, do mais antigo para o mais recente (0 nos meses sem cadastro)",
+                items: {
+                    type: "object",
+                    required: ["mes", "usuarios", "itens"],
+                    properties: {
+                        mes: { type: "string", example: "2026-11", description: "Ano e mês (AAAA-MM)" },
+                        usuarios: { type: "integer", minimum: 0, description: "Usuários cadastrados no mês" },
+                        itens: { type: "integer", minimum: 0, description: "Itens cadastrados no mês" },
+                    },
+                },
+            },
+            atualizado_em: { type: "string", format: "date-time" },
+        },
+    },
 };
+
+// Todo estado do enum aparece, com 0 quando não há registros.
+function contagemPorEstado(estados, descricao) {
+    return {
+        type: "object",
+        description: `${descricao} (todos os estados, com 0 quando vazio)`,
+        required: estados,
+        properties: Object.fromEntries(estados.map((estado) => [estado, { type: "integer", minimum: 0 }])),
+    };
+}
 
 export default administracaoSchemas;

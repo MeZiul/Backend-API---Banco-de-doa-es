@@ -1,5 +1,8 @@
 # Plano de Teste - Milestone 3
 
+> **Nota de migração (18/08/2026):** este documento foi produzido antes da migração de persistência e pode conter referências históricas a MongoDB/Mongoose. O runtime atual usa Prisma + PostgreSQL. Para setup e comandos atuais, consulte o `README.md`.
+
+
 ## 1. Objetivo
 
 Validar a API DoaI para a Milestone 3, incluindo testes unitarios e de endpoint, regras de negocio, autenticacao, autorizacao, consistencia, concorrencia e apresentacao pratica pelo Swagger.
@@ -23,7 +26,7 @@ Camadas e comportamentos validados:
 - repositories, filtros e projecoes;
 - models e indices de consistencia;
 - notificacoes de eventos relevantes;
-- concorrencia, compare-and-set e compensacoes;
+- concorrencia, compare-and-set e transacoes Prisma;
 - documentacao Markdown e Swagger.
 
 ## 3. Estrategia
@@ -44,7 +47,7 @@ Principais grupos:
 
 ### 3.2 Testes de endpoint
 
-Os testes usam os routers reais com `Supertest`, JWT local de teste e Services mockados.
+Os testes usam os routers reais com `Supertest`, identidade Bearer controlada no Jest e Services mockados. A sessão Better Auth real é validada em suíte e smoke próprios.
 
 Eles validam:
 
@@ -59,7 +62,7 @@ Eles validam:
 
 ### 3.3 Validacoes de consistencia
 
-As branches funcionais incluem validacoes com MongoDB descartavel para:
+O projeto inclui validacao descartavel com PostgreSQL exclusivo de testes para:
 
 - indice unico parcial de interesse aceito;
 - somente uma reserva concorrente;
@@ -67,6 +70,8 @@ As branches funcionais incluem validacoes com MongoDB descartavel para:
 - somente uma resolucao administrativa concorrente;
 - compare-and-set de usuario e item;
 - filtros e projecoes sem exposicao indevida.
+- repositories reais e rollback transacional sem persistir massa de teste.
+- migração de hashes legados para `Account`, sessão Bearer real e revogação persistida.
 
 ## 4. Fluxo Principal Associado as Regras
 
@@ -101,13 +106,19 @@ As branches funcionais incluem validacoes com MongoDB descartavel para:
 | `136-unit-admin-interesse-denuncia` | base ampliada e integrada em 68 testes dos Services alvo |
 | `137-endpoints-admin-interesse-denuncia` | base ampliada e integrada em 48 testes de endpoint dos tres modulos |
 
-Validacao integrada final da `dev`:
+Validacao integrada atual da branch baseada na `dev`:
 
-- testes unitarios dos tres Services: `3` suites e `68` testes aprovados;
-- testes de endpoint dos tres modulos: `3` suites e `48` testes aprovados;
-- suite completa atual: `26` suites e `226` testes aprovados;
-- cobertura focada dos Services: `96,16%` statements, `84,67%` branches, `97,16%` funcoes e `96,30%` linhas;
-- cobertura global: `78,19%` statements, `64,89%` branches, `74,21%` funcoes e `78,63%` linhas;
+- recorte focado de Administracao, Interesse e Denuncia: `8` suites e `123` testes aprovados;
+- cobertura focada dos Services: `97,51%` statements, `85,35%` branches, `100%` funcoes e `97,50%` linhas;
+- Controllers e routers dos tres modulos: `100%` de linhas;
+- smoke PostgreSQL: migrations, conexao, repositories, relacoes e rollback aprovados;
+- suite global: `34` suites e `369` de `369` testes aprovados;
+- cobertura global: `76,58%` statements, `62,08%` branches, `73,52%` funcoes e `78,67%` linhas;
+- `AutenticacaoService`: `97,26%` statements, `84,78%` branches, `87,50%` funcoes e `97,18%` linhas;
+- `createAuthMiddleware`: `94,11%` statements, `76,92%` branches, `100%` funcoes e `93,75%` linhas;
+- migration smoke: hash legado preservado em `Account` e colunas antigas removidas dentro de transacao revertida;
+- smokes Better Auth: cadastro, senha incorreta, login, Bearer, refresh, rejeicao do token antigo, logout e conta suspensa aprovados;
+- Docker: imagem construida, migrations aplicadas, API conectada ao PostgreSQL e `/docs/`/`/docs.json` com HTTP `200`;
 - importacao das fontes Swagger de Administracao, Interesse e Denuncia aprovada.
 
 ## 7. Comandos
@@ -136,6 +147,16 @@ Endpoints alvo:
 npm.cmd test -- --runInBand src/tests/routes/administracao.spec.js src/tests/routes/interesse.spec.js src/tests/routes/denuncia.spec.js
 ```
 
+Integracao real isolada:
+
+```powershell
+docker compose up -d postgres-test
+npm.cmd run test:db
+npm.cmd run test:auth:migration
+npm.cmd run test:auth
+npm.cmd run test:auth:http
+```
+
 ## 8. Evidencia para Apresentacao
 
 Demonstrar:
@@ -153,8 +174,8 @@ Demonstrar:
 
 ## 9. Riscos Conhecidos
 
-- Auditar dados existentes antes de criar indices unicos de Interesse e Denuncia.
-- Compensacoes nao substituem completamente transacoes MongoDB em caso de queda abrupta do processo.
+- A migration nao transporta dados de uma instalacao MongoDB antiga; a massa academica e recriada pelo seed.
+- `TEST_DATABASE_URL` deve apontar para o banco exclusivo de testes na porta 5433.
 - Notificacoes podem ser perdidas sem outbox ou retry duravel.
 - Os historicos administrativos retornam os 10 registros mais recentes por categoria para manter a resposta resumida.
 

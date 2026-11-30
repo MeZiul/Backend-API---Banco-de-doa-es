@@ -182,9 +182,18 @@ vite.config.ts.timestamp-*
 
 # Ignore documents html api
 Especificacao_API_REST_DoaI.html
-
+analise-banco-de-doacoes.html
 
 # Ignore documents markdown AI context
 AGENTS.md
 /.ai-memory
 /docs
+
+# Acompanhamento privado dos agentes e resultados locais
+CLAUDE.md
+/.local-preview/
+/outputs/
+/documentacao/auditoria-dependencias-*/
+/documentacao/rnf-*-resultado.json
+/documentacao/rnf-*.md
+/documentacao/review-requisitos.md

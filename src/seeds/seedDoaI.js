@@ -1,6 +1,5 @@
 
 import "dotenv/config";
-import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import fakebr from "faker-br";
 import { fileURLToPath } from "url";
@@ -8,14 +7,17 @@ import { fileURLToPath } from "url";
 // ── Conexão ──────────────────────────────────────────────────────────────────
 import DbConect from "../config/DbConnect.js";
 
-// ── Models ───────────────────────────────────────────────────────────────────
-import Usuario     from "../models/Usuario.js";
-import Categoria   from "../models/Categoria.js";
-import ItemDoacao  from "../models/ItemDoacao.js";
-import Avaliacao   from "../models/Avaliacao.js";
-import Interesse   from "../models/Interesse.js";
-import Denuncia    from "../models/Denuncia.js";
-import Notificacao from "../models/Notificacao.js";
+// ── Prisma (adaptador de seed para preservar os builders legados) ──────────────
+import { getPrisma } from "../config/prisma.js";
+import { createLegacySeedModel } from "./prismaSeedModel.js";
+
+const Usuario = createLegacySeedModel("usuario");
+const Categoria = createLegacySeedModel("categoria");
+const ItemDoacao = createLegacySeedModel("itemDoacao");
+const Avaliacao = createLegacySeedModel("avaliacao");
+const Interesse = createLegacySeedModel("interesse");
+const Denuncia = createLegacySeedModel("denuncia");
+const Notificacao = createLegacySeedModel("notificacao");
 
 // ── Schemas de validação ──────────────────────────────────────────────────────
 import { UsuarioSeedSchema } from "../utils/validators/schemas/zod/UsuarioSchema.js";
@@ -121,11 +123,13 @@ function usuarioBase(overrides = {}) {
     bio:                      null,
     motivo_suspensao:         null,
     suspensao_ate:            null,
-    token_redefinicao:        null,
-    token_redefinicao_expira: null,
+    email_verificado:         false,
     media_avaliacoes:         0,
     total_avaliacoes:         0,
     total_doacoes:            0,
+    cadastro_completo:        true,
+    termos_aceitos_em:        null,
+    versao_termos:            null,
     ...overrides,
   };
 }
@@ -286,22 +290,49 @@ async function seedUsuarios() {
   }
 
   if (limpo) {
-    const result = await Usuario.insertMany(todos);
+    const result = await Usuario.insertMany(
+      todos.map(({ senha: _senha, ...usuario }) => usuario),
+    );
+    await seedContasCredenciais(result, todos);
     console.log(`[OK] ${result.length} Usuarios inseridos (${fixos.length} fixos + ${aleatorios.length} aleatorios)`);
     return result;
   }
 
   for (const u of fixos) {
-    await Usuario.findOneAndUpdate({ cpf: u.cpf }, { $set: u }, { upsert: true, new: true });
+    const { senha: _senha, ...usuario } = u;
+    await Usuario.findOneAndUpdate({ cpf: u.cpf }, { $set: usuario }, { upsert: true, new: true });
   }
   try {
-    await Usuario.insertMany(aleatorios, { ordered: false });
+    await Usuario.insertMany(
+      aleatorios.map(({ senha: _senha, ...usuario }) => usuario),
+      { ordered: false },
+    );
   } catch (err) {
     if (err.code !== 11000) throw err;
   }
   const all = await Usuario.find();
+  await seedContasCredenciais(all, todos);
   console.log(`[OK] ${all.length} Usuarios upserted/inseridos`);
   return all;
+}
+
+async function seedContasCredenciais(usuarios, dadosOriginais) {
+  const senhaPorEmail = new Map(
+    dadosOriginais.map((usuario) => [usuario.email.toLowerCase(), usuario.senha]),
+  );
+
+  const contas = usuarios
+    .map((usuario) => ({
+      id: `credential:${usuario._id}`,
+      issuer: "local:credential",
+      accountId: String(usuario._id),
+      providerId: "credential",
+      userId: String(usuario._id),
+      password: senhaPorEmail.get(usuario.email.toLowerCase()),
+    }))
+    .filter((conta) => conta.password);
+
+  await getPrisma().account.createMany({ data: contas, skipDuplicates: true });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -773,7 +804,29 @@ async function seedNotificacoes(usuarios, itens) {
  * Popula o banco ja conectado (sem connect/disconnect).
  * Pode ser chamado em testes via beforeAll ou pelo script run().
  */
+async function limparBancoRelacional() {
+  const prisma = getPrisma();
+
+  // ItemDoacao e Interesse possuem uma referência circular opcional por causa
+  // do interesse aceito. Soltamos essa referência antes da limpeza.
+  await prisma.itemDoacao.updateMany({ data: { interesse_aceito_id: null } });
+  await prisma.administracao.deleteMany();
+  await prisma.notificacao.deleteMany();
+  await prisma.denuncia.deleteMany();
+  await prisma.avaliacao.deleteMany();
+  await prisma.interesse.deleteMany();
+  await prisma.fotoItemDoacao.deleteMany();
+  await prisma.itemDoacao.deleteMany();
+  await prisma.categoria.deleteMany();
+  await prisma.session.deleteMany();
+  await prisma.account.deleteMany();
+  await prisma.verification.deleteMany();
+  await prisma.usuario.deleteMany();
+}
+
 export async function seedAll() {
+  await limparBancoRelacional();
+
   const categorias   = await seedCategorias();
   const usuarios     = await seedUsuarios();
   const itens        = await seedItens(usuarios, categorias);
@@ -818,7 +871,7 @@ async function run() {
   console.log("   Suspenso: roberto@email.com / Senha@123");
   console.log("   Inativo:  inativo@doai.com / Senha@123");
 
-  await mongoose.disconnect();
+  await DbConect.desconectar();
   process.exit(0);
 }
 

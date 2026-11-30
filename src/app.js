@@ -1,30 +1,59 @@
 // src/app.js
 import dotenv from 'dotenv';
 dotenv.config()
+
 import express from 'express';
 import routes from './routes/index.js';
+import postmanDocs from './routes/postmanDocsRoutes.js';
 import compression from 'compression';
+import helmet from "helmet";
+import cors from "cors";
+import rateLimit from "express-rate-limit";
+
 import DbConnect from './config/DbConnect.js';
+import { registerBetterAuthRoutes } from "./routes/betterAuthRoutes.js";
 import errorHandler from './utils/helpers/errorHandler.js';
 import logger from './utils/logger.js';
 import CommonResponse from './utils/helpers/CommonResponse.js';
-//import fileUpload from 'express-fileupload';
-//import path, { dirname } from 'path';
-//import { fileURLToPath } from 'url';
+import { configureTrustProxy } from './config/trustProxy.js';
+import { uploadsRoot } from './config/uploads.js';
+import metricasMudanca from './middlewares/MetricasMudancaMiddleware.js';
 
 const app = express();
+
+// Deve ser configurado antes dos rate limiters para que req.ip represente o cliente.
+configureTrustProxy(app);
 
 // Conexão com o banco de dados.
 DbConnect.conectar()
     .then(() => logger.info('Conexão com o banco de dados estabelecida com sucesso.'))
-    .catch((error) => {
-        logger.error('Erro ao conectar com o banco de dados:', error);
-        process.exit(1); // Encerra o processo se a conexão falhar.
-    });
+    // O DbConnect já registra o erro; aqui só encerra o processo.
+    .catch(() => process.exit(1));
 
+/* ───────────── Segurança ───────────── */
+app.use(helmet());
 
+app.use(
+    cors({
+        origin: process.env.FRONTEND_URL,
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allowedHeaders: ["Content-Type", "Authorization"],
+        credentials: true
+    })
+);
 
+// Rate limit geral da API
+const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+        message: "Muitas requisições. Tente novamente mais tarde."
+    }
+});
 
+app.use(apiLimiter);
 
 /* ───────────── 2.1 Bloqueio de indexação (SEO) ───────────── */
 // Impede que buscadores indexem a API
@@ -39,21 +68,34 @@ app.get('/robots.txt', (req, res) => {
     res.send('User-agent: *\nDisallow: /\n');
 });
 
-
 app.use(compression());
+
+// Avisa o dashboard em tempo real depois de cada escrita bem-sucedida (inclui o cadastro do Better Auth).
+app.use(metricasMudanca);
+
+// O handler do Better Auth deve receber o corpo bruto antes do parser JSON do Express.
+registerBetterAuthRoutes(app);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 
+// Deixa a pasta 'uploads' pública para a internet conseguir ver as imagens
+app.use('/uploads', express.static(uploadsRoot, {
+    setHeaders: (res, filePath) => {
+        if (/\.(png|jpe?g|webp)$/i.test(filePath)) {
+            res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        }
+    }
+}));
+
 
 /* ───────────── 4. Rotas ───────────── */
+app.use(postmanDocs);
 routes(app);
 
+
 /* ───────────── 5. 404 – rota não encontrada ───────────── */
-
-// Deixa a pasta 'uploads' pública para a internet conseguir ver as imagens
-app.use('/uploads', express.static('uploads'));
-
 app.use((req, res) => {
     return CommonResponse.error(
         res,
@@ -77,6 +119,4 @@ process.on('uncaughtException', (error) => {
 });
 
 /* ───────────── 7. Middleware central de erros ───────────── */
-
-
 export default app;

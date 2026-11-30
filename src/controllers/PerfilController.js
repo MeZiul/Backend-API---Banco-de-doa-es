@@ -1,8 +1,50 @@
-import PerfilService from "../services/PerfilService.js";
+import { perfilService, usuarioService } from "../containers/services.index.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
-import { gerenciarPerfilSchema } from "../utils/validators/schemas/zod/GerenciarPerfilSchema.js";
-
+import { atualizarPerfilSchema, gerenciarPerfilSchema } from "../utils/validators/schemas/zod/GerenciarPerfilSchema.js";
+import { UsuarioCompletarCadastroSchema } from "../utils/validators/schemas/zod/UsuarioSchema.js";
 class PerfilController {
+
+    buscar = async (req, res, next) => {
+        try {
+            const usuario = await perfilService.buscarPerfil(req.user.id);
+            return CommonResponse.success(res, usuario);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    atualizar = async (req, res, next) => {
+        try {
+            const dados = atualizarPerfilSchema.parse(req.body);
+            const usuario = await perfilService.atualizarPerfil(req.user.id, dados);
+            return CommonResponse.success(res, usuario);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    completarCadastro = async (req, res, next) => {
+        try {
+            // Valida os dados complementares recebidos
+            const dados = UsuarioCompletarCadastroSchema.parse(req.body);
+
+            // Utiliza exclusivamente o ID do usuário autenticado
+            const usuario = await usuarioService.completarCadastro(req.user.id, dados);
+
+            return CommonResponse.success(res, usuario);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    desativar = async (req, res, next) => {
+        try {
+            await perfilService.desativarPerfil(req.user.id);
+            return res.status(204).send();
+        } catch (error) {
+            next(error);
+        }
+    }
 
     gerenciarAcesso = async (req, res) => {
         try {
@@ -10,7 +52,7 @@ class PerfilController {
 
             const dadosValidados = gerenciarPerfilSchema.parse(req.body);
 
-            const usuarioAtualizado = await PerfilService.alterarAcessoUsuario(id, dadosValidados);
+            const usuarioAtualizado = await perfilService.alterarAcessoUsuario(id, dadosValidados);
 
 
             return CommonResponse.success(res, usuarioAtualizado);

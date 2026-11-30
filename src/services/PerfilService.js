@@ -1,10 +1,14 @@
-import PerfilRepository from "../repositories/PerfilRepository.js";
 import { CustomError } from "../utils/helpers/index.js";
-import usuario from "../models/Usuario.js";
 
 class PerfilService {
-    constructor(repository) {
-        this.repository = repository;
+    constructor({
+        perfilRepository,
+        autenticacaoService,
+        transactionManager,
+    }) {
+        this.repository = perfilRepository;
+        this.autenticacaoService = autenticacaoService;
+        this.transactionManager = transactionManager;
     }
 
     alterarAcessoUsuario = async (usuarioId, dadosControle) => {
@@ -15,18 +19,66 @@ class PerfilService {
             });
         }
 
+        return this.transactionManager.run(async () => {
+            const usuarioAtualizado = await this.repository.atualizar(usuarioId, dadosControle);
 
-        const usuarioAtualizado = await this.repository.atualizar(usuarioId, dadosControle);
+            if (!usuarioAtualizado) {
+                throw new CustomError({
+                    statusCode: 404,
+                    customMessage: "Usuário alvo não encontrado."
+                });
+            }
 
-        if (!usuarioAtualizado) {
+            await this.autenticacaoService.revogarSessoesUsuario(usuarioId);
+            return usuarioAtualizado;
+        });
+    }
+
+    buscarPerfil = async (usuarioId) => {
+        const usuario = await this.repository.buscarPorId(usuarioId);
+
+        if (!usuario) {
             throw new CustomError({
                 statusCode: 404,
-                customMessage: "Usuário alvo não encontrado."
+                customMessage: "Usuário não encontrado.",
             });
         }
 
-        return usuarioAtualizado;
+        return usuario;
     }
 
+    atualizarPerfil = async (usuarioId, dados) => {
+        await this.buscarPerfil(usuarioId);
+
+        if (dados.email) {
+            const usuarioComEmail = await this.repository.buscarPorEmail(dados.email);
+            if (usuarioComEmail && usuarioComEmail._id.toString() !== usuarioId) {
+                throw new CustomError({
+                    statusCode: 409,
+                    customMessage: "Este e-mail já está em uso.",
+                });
+            }
+        }
+
+        return this.repository.atualizar(usuarioId, dados);
+    }
+
+    desativarPerfil = async (usuarioId) => {
+        return this.transactionManager.run(async () => {
+            const usuario = await this.buscarPerfil(usuarioId);
+
+            if (usuario.situacao === "INATIVO") {
+                throw new CustomError({
+                    statusCode: 400,
+                    customMessage: "A conta já está inativa.",
+                });
+            }
+
+            await this.repository.atualizar(usuarioId, { situacao: "INATIVO" });
+            await this.autenticacaoService.revogarSessoesUsuario(usuarioId);
+            return { message: "Conta desativada com sucesso." };
+        });
+    }
 }
-export default new PerfilService(PerfilRepository);
+
+export default PerfilService;

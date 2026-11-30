@@ -4,7 +4,7 @@ Este documento descreve o contrato funcional das rotas de `administracao` revisa
 
 Escopo considerado:
 - estado integrado final da `dev`
-- autenticação via Bearer Token JWT
+- autenticação via token de sessão Better Auth no formato Bearer
 - autorização restrita ao perfil `ADMINISTRADOR`
 - regras de negócio definidas em `Documentação_da_api_Banco_de_Doação.md`
 
@@ -221,7 +221,9 @@ Autorização:
 Regra de negócio:
 - a remoção administrativa deve ser preferencialmente lógica
 - o usuário deve passar para situação `INATIVO`
-- itens ativos do usuário devem ser cancelados
+- itens `DISPONIVEL` do usuário devem ser cancelados
+- a operação deve ser bloqueada se houver item `RESERVADO` ou `AGUARDANDO_CONFIRMACAO`
+- cancelamentos, revalidação, inativação e auditoria devem confirmar ou reverter juntos
 - o histórico pode ser preservado para auditoria
 - em casos necessários, dados pessoais podem ser anonimizados
 
@@ -335,12 +337,13 @@ Erros comuns:
 Endurecimentos implementados:
 
 - usuarios suspensos ou inativos sao bloqueados antes de operacoes protegidas;
-- papeis e situacao atuais do usuario sao consultados para evitar privilegio antigo mantido em JWT;
+- perfil e situação atuais são consultados no banco, evitando privilégio antigo mantido em uma sessão já emitida;
 - administrador nao pode bloquear, inativar ou suspender a si mesmo;
 - moderacoes usam atualizacoes condicionais para impedir duas operacoes concorrentes de vencerem;
 - bloqueio, desbloqueio, inativacao, cancelamento de item e resolucao geram auditoria;
-- falha de auditoria executa compensacao para restaurar o estado anterior quando possivel;
-- inativacao e bloqueada quando existem doacoes em andamento;
+- mutacao administrativa e auditoria compartilham uma transacao Prisma; falha em qualquer etapa desfaz todo o conjunto;
+- inativacao usa isolamento serializavel e revalida doacoes em andamento dentro da transacao;
+- destinatarios de itens cancelados sao consultados depois do commit, evitando perder interesses concorrentes;
 - usuarios afetados e interessados em itens cancelados recebem notificacoes best-effort;
 - listagens administrativas usam filtros dedicados e projecoes que nao expoem senha, tokens ou outros campos indevidos.
 
@@ -349,7 +352,7 @@ Filtros adicionais da Milestone 3:
 - usuarios: `dataInicio` e `dataFim`;
 - itens: `dataInicio` e `dataFim`;
 - buscas textuais tratam caracteres especiais como texto literal;
-- IDs usados em filtros sao validados como ObjectId.
+- IDs usados em filtros aceitam UUID do Prisma e ObjectId legado durante a transicao.
 
 Respostas adicionais:
 
@@ -359,7 +362,8 @@ Respostas adicionais:
 
 Evidencia automatizada:
 
-- testes unitarios conjuntos dos tres Services: **68 testes aprovados**;
-- testes de endpoint conjuntos dos tres modulos: **48 testes aprovados**;
-- suite integrada do projeto: **26 suites e 226 testes aprovados**;
+- recorte focado de Administracao, Interesse e Denuncia: **8 suites e 123 testes aprovados**;
+- Services alvo: **97,51% de statements**, **85,35% de branches**, **100% de funcoes** e **97,50% de linhas**;
+- smoke PostgreSQL aprovou migrations, conexao, repositories, relacoes e rollback;
+- suite global: **343 de 345 testes aprovados**; as 2 falhas restantes estao fora destes modulos, em Usuario e Perfil;
 - Controller e router de Administracao: **100% das linhas** na cobertura focada da branch de endpoints.

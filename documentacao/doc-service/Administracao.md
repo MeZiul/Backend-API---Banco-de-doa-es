@@ -10,7 +10,7 @@ Validar as regras de moderacao administrativa, autorizacao, auditoria, consisten
 
 - Testes unitarios do `AdministracaoService` com repositories mockados.
 - Testes de endpoint com o router real, JWT de teste, `AuthMiddleware`, `EnsureAdminMiddleware`, schemas Zod e Service mockado.
-- Testes de concorrencia, compensacao e integracao final fazem parte da suite atual.
+- Testes de concorrencia, transacao Prisma e integracao PostgreSQL fazem parte da suite atual.
 
 Arquivos:
 
@@ -26,13 +26,15 @@ src/tests/routes/administracao.spec.js
 - Bloqueio exige justificativa e registra auditoria.
 - Somente usuario suspenso pode ser desbloqueado.
 - Inativacao e cancelamento de item geram registro administrativo.
+- Inativacao cancela itens disponiveis, revalida doacoes em andamento dentro da transacao serializavel e bloqueia conflitos.
 - Denuncia somente pode ser resolvida enquanto estiver `EM_ANALISE`.
 - Resultado da denuncia deve ser `PROCEDENTE` ou `IMPROCEDENTE`.
 - Denuncia procedente pode cancelar item ou suspender usuario.
 - Recursos inexistentes retornam `404`.
 - Data de suspensao deve ser uma data e hora ISO 8601 valida.
 - Detalhe administrativo agrega os 10 registros mais recentes de itens, interesses, avaliacoes e denuncias relacionadas.
-- Operacoes concorrentes e falhas de auditoria devem ser tratadas sem deixar estado silenciosamente inconsistente.
+- Operacoes concorrentes usam compare-and-set; mutacao e auditoria confirmam ou fazem rollback juntas.
+- Destinatarios de cancelamentos sao consultados depois do commit da moderacao.
 
 ## 4. Cenarios Principais
 
@@ -40,7 +42,7 @@ src/tests/routes/administracao.spec.js
 | --- | --- |
 | Autorizacao | usuario comum bloqueado; administrador por perfil ou papel permitido |
 | Consultas | acoes, alvo, administrador, usuarios, itens e denuncias |
-| Moderacao de usuario | bloquear, exigir justificativa, desbloquear, inativar |
+| Moderacao de usuario | bloquear, exigir justificativa, desbloquear, inativar, revalidar andamento e tratar conflito serializavel |
 | Moderacao de item | cancelar item e registrar auditoria |
 | Resolucao de denuncia | procedente contra item, procedente contra usuario, improcedente e estados invalidos |
 | Erros | IDs invalidos, recursos inexistentes, conflitos e falhas operacionais |
@@ -50,13 +52,11 @@ src/tests/routes/administracao.spec.js
 
 Validacao integrada final:
 
-- suite conjunta dos tres Services: **68 testes aprovados**;
-- Services alvo: **96,16% de statements**, **97,16% de funcoes**, **96,30% de linhas** e **84,67% de branches**.
-
-- suite conjunta dos tres modulos: **48 testes de endpoint aprovados**;
+- recorte focado dos tres modulos, incluindo Services, endpoints e repositories alterados: **8 suites e 123 testes aprovados**;
+- Services alvo: **97,51% de statements**, **100% de funcoes**, **97,50% de linhas** e **85,35% de branches**;
 - Controllers e routers dos tres modulos: **100% de linhas**;
-- recorte completo dos testes de endpoint: **84,28% de statements**, **71,54% de branches**, **77,77% de funcoes** e **84,04% de linhas**.
-- suite completa: **26 suites e 226 testes aprovados**.
+- smoke PostgreSQL: migrations, conexao, repositories, relacoes e rollback aprovados;
+- suite global: **343 de 345 testes aprovados**; as 2 falhas restantes estao fora destes modulos, em Usuario e Perfil.
 
 ## 6. Comandos
 
@@ -68,4 +68,4 @@ npm.cmd run test:coverage -- --runInBand
 
 ## 7. Riscos e Pendencias
 
-- Compensacoes reduzem inconsistencias, mas uma queda do processo entre mutacao e auditoria ainda exige reconciliacao enquanto nao houver transacoes com replica set.
+- Notificacoes sao best-effort e acontecem depois do commit; sem outbox/retry duravel, uma falha pode causar perda do aviso sem desfazer a moderacao.

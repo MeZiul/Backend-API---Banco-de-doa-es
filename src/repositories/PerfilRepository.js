@@ -1,9 +1,15 @@
-import Usuario from '../models/Usuario.js';
 import BaseRepository from './base/BaseRepository.js';
 
 class PerfilRepository extends BaseRepository {
     constructor() {
-        super(Usuario);
+        super("usuario");
+    }
+
+    async buscarPorEmail(email) {
+        const record = await this.delegate.findUnique({
+            where: { email: String(email).trim().toLowerCase() },
+        });
+        return this.mapRecord(record);
     }
 }
 

@@ -1,7 +1,7 @@
 // src/utils/validators/schemas/zod/querys/UsuarioQuerySchema.js
 
-import { z } from "zod";
-import mongoose from "mongoose";
+import { z } from "zod-v3";
+import { isEntityId } from "../ObjectIdSchema.js";
 
 const isValidDate = (value) => !value || !Number.isNaN(new Date(value).getTime());
 const periodoAdministrativo = {
@@ -12,7 +12,7 @@ const periodoAdministrativo = {
 };
 
 export const UsuarioIdSchema = z.string().refine(
-  (id) => mongoose.Types.ObjectId.isValid(id),
+  (id) => isEntityId(id),
   { message: "ID inválido" }
 );
 
@@ -20,7 +20,9 @@ export const UsuarioQuerySchema = z.object({
   nome: z.string().optional()
     .refine((val) => val === undefined || val.trim().length > 0, { message: "Nome não pode ser vazio" })
     .transform((val) => val?.trim()),
-  email: z.union([z.string().email("Formato de email inválido"), z.undefined()]).optional(),
+  // Busca parcial (o repositório usa "contém"), então aceita parte do endereço.
+  email: z.string().max(254, "Email deve ter no máximo 254 caracteres").optional()
+    .transform((v) => v?.trim() || undefined),
   cpf: z.string().optional()
     .refine((v) => !v || v.trim().length > 0, { message: "CPF não pode ser vazio" })
     .transform((v) => v?.trim()),
