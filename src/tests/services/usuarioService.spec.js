@@ -12,7 +12,7 @@ const mockUsuarioRepository = {
 
 const mockItemDoacaoRepository = {
   buscarEmAndamentoPorUsuario: jest.fn(),
-  cancelarItensPorUsuario: jest.fn(),
+  cancelarItensDisponiveisPorUsuario: jest.fn(),
   listarPorUsuario: jest.fn(),
 };
 
@@ -32,6 +32,7 @@ const mockTransactionManager = {
 };
 
 let service;
+const mockFotoPerfilService = { apagarArquivo: jest.fn() };
 
 beforeEach(() => {
   Object.values(mockUsuarioRepository).forEach((fn) => fn.mockReset());
@@ -46,6 +47,7 @@ beforeEach(() => {
     itemDoacaoRepository: mockItemDoacaoRepository,
     avaliacaoRepository: mockAvaliacaoRepository,
     autenticacaoService: mockAutenticacaoService,
+    fotoPerfilService: mockFotoPerfilService,
     transactionManager: mockTransactionManager,
   });
 });
@@ -173,24 +175,7 @@ describe("UsuarioService.atualizar", () => {
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  test("deve lancar 409 se email ja esta em uso por outro usuario", async () => {
-    mockUsuarioRepository.buscarPorId.mockResolvedValue({
-      _id: "507f1f77bcf86cd799439012",
-    });
-    mockUsuarioRepository.buscarPorEmail.mockResolvedValue({
-      _id: "outro_id_diferente",
-    });
-
-    await expect(
-      service.atualizar(
-        "507f1f77bcf86cd799439012",
-        { email: "emuso@email.com" },
-        { id: "507f1f77bcf86cd799439012", perfil: "USUARIO" },
-      ),
-    ).rejects.toMatchObject({ statusCode: 409 });
-  });
-
-  test("campos de acesso nao sao alterados e a senha e delegada ao Better Auth — RN-USR-013", async () => {
+  test("campos sensíveis não são alterados — RN-USR-013", async () => {
     mockUsuarioRepository.buscarPorId.mockResolvedValue({
       _id: "507f1f77bcf86cd799439012",
     });
@@ -206,6 +191,8 @@ describe("UsuarioService.atualizar", () => {
         perfil: "ADMINISTRADOR",
         situacao: "ATIVO",
         senha: "tentativa",
+        email: "outro@example.invalid",
+        foto_perfil: "/arbitrario",
         nome: "Teste",
       },
       { id: "507f1f77bcf86cd799439012", perfil: "USUARIO" },
@@ -217,10 +204,9 @@ describe("UsuarioService.atualizar", () => {
     expect(chamada.situacao).toBeUndefined();
     expect(chamada.senha).toBeUndefined();
     expect(chamada.nome).toBe("Teste");
-    expect(mockAutenticacaoService.atualizarSenhaUsuario).toHaveBeenCalledWith(
-      "507f1f77bcf86cd799439012",
-      "tentativa",
-    );
+    expect(chamada.email).toBeUndefined();
+    expect(chamada.foto_perfil).toBeUndefined();
+    expect(mockAutenticacaoService.atualizarSenhaUsuario).not.toHaveBeenCalled();
   });
 });
 
@@ -228,18 +214,22 @@ describe("UsuarioService.excluir", () => {
   const usuario = {
     _id: "507f1f77bcf86cd799439012",
     email: "teste@email.com",
+    foto_perfil: "/uploads/perfil/foto.webp",
   };
+
+  const titular = { id: usuario._id, perfil: "USUARIO" };
 
   test("deve excluir usuario com sucesso (soft delete) — RF-020", async () => {
     mockUsuarioRepository.buscarPorId.mockResolvedValue(usuario);
     mockItemDoacaoRepository.buscarEmAndamentoPorUsuario.mockResolvedValue([]);
     mockUsuarioRepository.atualizar.mockResolvedValue({});
-    mockItemDoacaoRepository.cancelarItensPorUsuario.mockResolvedValue({});
+    mockItemDoacaoRepository.cancelarItensDisponiveisPorUsuario.mockResolvedValue({});
     mockAutenticacaoService.verificarSenhaUsuario.mockResolvedValue(true);
 
     const resultado = await service.excluir(
       "507f1f77bcf86cd799439012",
       "Teste@123",
+      titular,
     );
 
     expect(resultado.message).toBe("Conta excluída com sucesso.");
@@ -256,18 +246,65 @@ describe("UsuarioService.excluir", () => {
     mockUsuarioRepository.buscarPorId.mockResolvedValue(usuario);
     mockItemDoacaoRepository.buscarEmAndamentoPorUsuario.mockResolvedValue([]);
     mockUsuarioRepository.atualizar.mockResolvedValue({});
-    mockItemDoacaoRepository.cancelarItensPorUsuario.mockResolvedValue({});
+    mockItemDoacaoRepository.cancelarItensDisponiveisPorUsuario.mockResolvedValue({});
     mockAutenticacaoService.verificarSenhaUsuario.mockResolvedValue(true);
 
-    await service.excluir("507f1f77bcf86cd799439012", "Teste@123");
+    await service.excluir("507f1f77bcf86cd799439012", "Teste@123", titular);
 
     const dadosAnonimizados = mockUsuarioRepository.atualizar.mock.calls[0][1];
     expect(dadosAnonimizados.situacao).toBe("INATIVO");
     expect(dadosAnonimizados.nome).toBe("Usuário Removido");
     expect(dadosAnonimizados.telefone).toBeNull();
-    expect(mockItemDoacaoRepository.cancelarItensPorUsuario).toHaveBeenCalledWith(
+    expect(mockFotoPerfilService.apagarArquivo).toHaveBeenCalledWith(usuario.foto_perfil);
+    expect(mockTransactionManager.run).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
+    expect(mockItemDoacaoRepository.cancelarItensDisponiveisPorUsuario).toHaveBeenCalledWith(
       "507f1f77bcf86cd799439012",
     );
+  });
+
+  test("deve notificar interessados dos itens disponíveis cancelados na exclusão", async () => {
+    const mockInteresseRepo = {
+      listarAtivosPorItem: jest.fn().mockResolvedValue([
+        { usuario_interessado_id: "interessado-1" },
+      ]),
+    };
+    const mockNotifService = {
+      criarNotificacoesComSeguranca: jest.fn().mockResolvedValue([]),
+    };
+    const servicoComNotif = new UsuarioService({
+      usuarioRepository: mockUsuarioRepository,
+      itemDoacaoRepository: mockItemDoacaoRepository,
+      avaliacaoRepository: mockAvaliacaoRepository,
+      autenticacaoService: mockAutenticacaoService,
+      fotoPerfilService: mockFotoPerfilService,
+      interesseRepository: mockInteresseRepo,
+      notificacaoService: mockNotifService,
+      transactionManager: mockTransactionManager,
+    });
+
+    mockUsuarioRepository.buscarPorId.mockResolvedValue({ ...usuario, foto_perfil: null });
+    mockItemDoacaoRepository.buscarEmAndamentoPorUsuario.mockResolvedValue([]);
+    mockUsuarioRepository.atualizar.mockResolvedValue({});
+    mockItemDoacaoRepository.cancelarItensDisponiveisPorUsuario.mockResolvedValue([
+      { id: "item-1", titulo: "Cadeira" },
+    ]);
+    mockAutenticacaoService.verificarSenhaUsuario.mockResolvedValue(true);
+
+    await servicoComNotif.excluir("507f1f77bcf86cd799439012", "Teste@123", titular);
+
+    expect(mockInteresseRepo.listarAtivosPorItem).toHaveBeenCalledWith("item-1");
+    expect(mockNotifService.criarNotificacoesComSeguranca).toHaveBeenCalledWith([
+      expect.objectContaining({
+        usuario_id: "interessado-1",
+        referencia_id: "item-1",
+      }),
+    ]);
+  });
+
+  test("administrador não tenta validar a senha do titular", async () => {
+    await expect(service.excluir(usuario._id, "senha", { id: "outro", perfil: "ADMINISTRADOR" }))
+      .rejects.toMatchObject({ statusCode: 403 });
+    expect(mockAutenticacaoService.verificarSenhaUsuario).not.toHaveBeenCalled();
   });
 
   test("deve lancar 401 se senha incorreta — RN-USR-018", async () => {
@@ -275,7 +312,7 @@ describe("UsuarioService.excluir", () => {
     mockAutenticacaoService.verificarSenhaUsuario.mockResolvedValue(false);
 
     await expect(
-      service.excluir("507f1f77bcf86cd799439012", "SenhaErrada"),
+      service.excluir("507f1f77bcf86cd799439012", "SenhaErrada", titular),
     ).rejects.toMatchObject({ statusCode: 401 });
   });
 
@@ -287,77 +324,8 @@ describe("UsuarioService.excluir", () => {
     mockAutenticacaoService.verificarSenhaUsuario.mockResolvedValue(true);
 
     await expect(
-      service.excluir("507f1f77bcf86cd799439012", "Teste@123"),
+      service.excluir("507f1f77bcf86cd799439012", "Teste@123", titular),
     ).rejects.toMatchObject({ statusCode: 400 });
-  });
-});
-
-describe("UsuarioService.suspender", () => {
-  test("deve suspender usuario com sucesso — RN-USR-025", async () => {
-    mockUsuarioRepository.buscarPorId.mockResolvedValue({
-      _id: "123",
-      situacao: "ATIVO",
-    });
-    mockUsuarioRepository.atualizar.mockResolvedValue({ situacao: "SUSPENSO" });
-
-    const resultado = await service.suspender("123", {
-      motivo: "Violacao dos termos",
-      suspensao_ate: "2026-12-31",
-    });
-
-    expect(resultado.situacao).toBe("SUSPENSO");
-    expect(mockAutenticacaoService.revogarSessoesUsuario).toHaveBeenCalledWith(
-      "123",
-    );
-  });
-
-  test("deve lancar 400 se conta inativa — RN-USR-025", async () => {
-    mockUsuarioRepository.buscarPorId.mockResolvedValue({
-      _id: "123",
-      situacao: "INATIVO",
-    });
-
-    await expect(
-      service.suspender("123", {
-        motivo: "Teste",
-        suspensao_ate: "2026-12-31",
-      }),
-    ).rejects.toMatchObject({ statusCode: 400 });
-  });
-
-  test("deve lancar 400 se faltar motivo ou data", async () => {
-    mockUsuarioRepository.buscarPorId.mockResolvedValue({
-      _id: "123",
-      situacao: "ATIVO",
-    });
-
-    await expect(
-      service.suspender("123", { motivo: "", suspensao_ate: "" }),
-    ).rejects.toMatchObject({ statusCode: 400 });
-  });
-});
-
-describe("UsuarioService.reativar", () => {
-  test("deve reativar usuario suspenso — RN-USR-026", async () => {
-    mockUsuarioRepository.buscarPorId.mockResolvedValue({
-      _id: "123",
-      situacao: "SUSPENSO",
-    });
-    mockUsuarioRepository.atualizar.mockResolvedValue({ situacao: "ATIVO" });
-
-    const resultado = await service.reativar("123");
-    expect(resultado.situacao).toBe("ATIVO");
-  });
-
-  test("deve lancar 400 se usuario nao esta suspenso — RN-USR-026", async () => {
-    mockUsuarioRepository.buscarPorId.mockResolvedValue({
-      _id: "123",
-      situacao: "ATIVO",
-    });
-
-    await expect(service.reativar("123")).rejects.toMatchObject({
-      statusCode: 400,
-    });
   });
 });
 

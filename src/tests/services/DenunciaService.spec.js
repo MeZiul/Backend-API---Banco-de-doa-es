@@ -390,6 +390,7 @@ describe("DenunciaService", () => {
       filtros: { status: "PROCEDENTE" },
       page: 2,
       limit: 4,
+      incluirEmails: true,
     });
     expect(denunciaRepository.listarEmAnalise).toHaveBeenCalledWith({
       page: 3,

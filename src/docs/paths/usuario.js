@@ -99,8 +99,7 @@ Regras de negócio:
 Regras de negócio:
 - A rota exige autenticação.
 - Apenas o próprio usuário ou um administrador pode atualizar a conta.
-- CPF, perfil e situação não podem ser alterados por esta rota.
-- Se o email for alterado, ele deve continuar único.
+- CPF, e-mail, senha, foto de perfil, perfil de acesso e situação são protegidos nesta rota.
 - A senha nunca é retornada na resposta.`,
       security: [{ bearerAuth: [] }],
       parameters: [
@@ -132,8 +131,7 @@ Regras de negócio:
 Regras de negócio:
 - A rota exige autenticação.
 - Apenas o próprio usuário ou um administrador pode atualizar a conta.
-- CPF, perfil e situação não podem ser alterados por esta rota.
-- Se o email for alterado, ele deve continuar único.`,
+- CPF, e-mail, senha, foto de perfil, perfil de acesso e situação são protegidos nesta rota.`,
       security: [{ bearerAuth: [] }],
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "string" } },
@@ -163,7 +161,7 @@ Regras de negócio:
 
 Regras de negócio:
 - A rota exige autenticação.
-- Apenas o próprio usuário ou um administrador pode excluir a conta.
+- Somente o titular pode excluir a conta por esta rota.
 - É necessário informar a senha correta no corpo da requisição.
 - O usuário não pode ter doações em andamento.
 - A conta não é apagada: a situação passa para INATIVO e os dados são anonimizados.

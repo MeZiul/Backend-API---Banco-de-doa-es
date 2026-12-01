@@ -18,14 +18,15 @@ const mockUsuarioService = {
   buscarPorId: jest.fn(),
   atualizar: jest.fn(),
   excluir: jest.fn(),
-  suspender: jest.fn(),
-  reativar: jest.fn(),
   listarItens: jest.fn(),
   listarAvaliacoes: jest.fn(),
 };
 
+const mockAdministracaoService = { bloquearUsuario: jest.fn(), desbloquearUsuario: jest.fn() };
+
 jest.mock("../../containers/services.index.js", () => ({
   usuarioService: mockUsuarioService,
+  administracaoService: mockAdministracaoService,
 }));
 
 let app;
@@ -45,7 +46,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  Object.values(mockUsuarioService).forEach((fn) => fn.mockReset());
+  Object.values({ ...mockUsuarioService, ...mockAdministracaoService }).forEach((fn) => fn.mockReset());
 });
 
 describe("Rotas de Usuario", () => {
@@ -318,11 +319,11 @@ describe("Rotas de Usuario", () => {
         });
 
       expect(res.statusCode).toBe(403);
-      expect(mockUsuarioService.suspender).not.toHaveBeenCalled();
+      expect(mockAdministracaoService.bloquearUsuario).not.toHaveBeenCalled();
     });
 
     test("retorna 200 ao suspender usuario — RN-USR-025", async () => {
-      mockUsuarioService.suspender.mockResolvedValue({
+      mockAdministracaoService.bloquearUsuario.mockResolvedValue({
         _id: testIds.usuario,
         situacao: "SUSPENSO",
       });
@@ -337,12 +338,30 @@ describe("Rotas de Usuario", () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.body.data.situacao).toBe("SUSPENSO");
+      expect(mockAdministracaoService.bloquearUsuario).toHaveBeenCalledWith(
+        testIds.usuario, { justificativa: "Violacao dos termos", suspensao_ate: new Date("2026-12-31T00:00:00Z") },
+        expect.objectContaining({ id: testIds.admin }),
+      );
     });
+  });
+
+  test("rota de suspensão rejeita data ISO impossível antes de moderar", async () => {
+    const res = await request(app).patch(`/usuario/${testIds.usuario}/suspender`).set("Authorization", adminAuth())
+      .send({ motivo: "Violacao", suspensao_ate: "2026-02-30" });
+    expect(res.statusCode).toBe(400);
+    expect(mockAdministracaoService.bloquearUsuario).not.toHaveBeenCalled();
+  });
+
+  test.each(["put", "patch"])("%s genérico rejeita senha, e-mail e foto", async (method) => {
+    const res = await request(app)[method](`/usuario/${testIds.usuario}`).set("Authorization", usuarioAuth())
+      .send({ nome: "Pessoa", senha: "Nova@123", email: "novo@example.invalid", foto_perfil: "/arbitrario" });
+    expect(res.statusCode).toBe(400);
+    expect(mockUsuarioService.atualizar).not.toHaveBeenCalled();
   });
 
   describe("PATCH /usuario/:id/reativar — admin", () => {
     test("retorna 200 ao reativar usuario suspenso — RN-USR-026", async () => {
-      mockUsuarioService.reativar.mockResolvedValue({
+      mockAdministracaoService.desbloquearUsuario.mockResolvedValue({
         _id: testIds.usuario,
         situacao: "ATIVO",
       });
@@ -353,10 +372,13 @@ describe("Rotas de Usuario", () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.body.data.situacao).toBe("ATIVO");
+      expect(mockAdministracaoService.desbloquearUsuario).toHaveBeenCalledWith(
+        testIds.usuario, {}, expect.objectContaining({ id: testIds.admin }),
+      );
     });
 
     test("retorna 400 se usuario nao esta suspenso — RN-USR-026", async () => {
-      mockUsuarioService.reativar.mockRejectedValue(
+      mockAdministracaoService.desbloquearUsuario.mockRejectedValue(
         new CustomError({
           statusCode: 400,
           customMessage: "Apenas usuários suspensos podem ser reativados.",

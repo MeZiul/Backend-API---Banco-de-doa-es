@@ -58,15 +58,15 @@ class DenunciaRepository extends BaseRepository {
       where: { id: String(id) },
       include: {
         denunciante: {
-          select: { id: true, nome: true, email: true, cidade: true, uf: true, situacao: true },
+          select: { id: true, nome: true, cidade: true, uf: true, situacao: true },
         },
         alvo_item: {
           select: { id: true, titulo: true, status: true, cidade: true, uf: true, usuario_id: true },
         },
         alvo_usuario: {
-          select: { id: true, nome: true, email: true, cidade: true, uf: true, situacao: true },
+          select: { id: true, nome: true, cidade: true, uf: true, situacao: true },
         },
-        admin: { select: { id: true, nome: true, email: true } },
+        admin: { select: { id: true, nome: true } },
       },
     });
     return this.mapRecord(record);
@@ -152,7 +152,7 @@ class DenunciaRepository extends BaseRepository {
     );
   }
 
-  listar({ filtros = {}, page = 1, limit = 15 }) {
+  listar({ filtros = {}, page = 1, limit = 15, incluirEmails = false }) {
     const query = new DenunciaFilterBuilder()
       .comDenunciante(filtros.denunciante_id || filtros.denuncianteId)
       .comTipoAlvo(filtros.tipo_alvo || filtros.tipoAlvo)
@@ -164,15 +164,16 @@ class DenunciaRepository extends BaseRepository {
       .comPeriodo(filtros.dataInicio, filtros.dataFim)
       .build();
 
+    const email = incluirEmails ? " email" : "";
     return this.listarComPaginacao(query, {
       page,
       limit,
       sort: { data_denuncia: -1 },
       populate: [
-        { path: "denunciante_id", select: "nome email cidade uf situacao" },
+        { path: "denunciante_id", select: `nome cidade uf situacao${email}` },
         { path: "alvo_item_id", select: "titulo status cidade uf usuario_id" },
-        { path: "alvo_usuario_id", select: "nome email cidade uf situacao" },
-        { path: "admin_id", select: "nome email" },
+        { path: "alvo_usuario_id", select: `nome cidade uf situacao${email}` },
+        { path: "admin_id", select: `nome${email}` },
       ],
     });
   }

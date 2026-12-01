@@ -827,7 +827,15 @@ describe("AdministracaoService", () => {
       filtros: { status: "EM_ANALISE" },
       page: 6,
       limit: 9,
+      incluirEmails: true,
     });
+  });
+
+  test.each(["DOADO", "CANCELADO"])("preserva item terminal %s na moderação e denúncia procedente", async (status) => {
+    itemDoacaoRepository.buscarPorId.mockResolvedValue({ _id: testIds.item, status });
+    await expect(service.cancelarItem(testIds.item, {}, createAdminUser())).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.aplicarAcaoProcedente({ tipo_alvo: "ITEM", alvo_item_id: testIds.item }, {})).resolves.toBeNull();
+    expect(itemDoacaoRepository.atualizarSeStatus).not.toHaveBeenCalled();
   });
 
   test("Deve retornar 404 para recursos administrativos inexistentes", async () => {

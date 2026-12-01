@@ -13,9 +13,11 @@ const mockItemRepository = {
     deletar: jest.fn(),
 };
 
-const mockCategoriaRepository = {};
+const mockCategoriaRepository = { buscarPorId: jest.fn() };
+const mockNotificacaoService = { criarNotificacoesComSeguranca: jest.fn() };
 const mockInteresseRepository = {
     listarPorItem: jest.fn(),
+    listarAtivosPorItem: jest.fn(),
 };
 
 let service;
@@ -24,6 +26,8 @@ const mockTransactionManager = { run: jest.fn() };
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockCategoriaRepository.buscarPorId.mockReset().mockResolvedValue({ ativo: true });
+    mockInteresseRepository.listarAtivosPorItem.mockReset().mockResolvedValue([]);
     mockItemRepository.atualizarSeStatus.mockReset().mockResolvedValue({ _id: "i1" });
     mockUsuarioRepository.atualizar.mockReset().mockResolvedValue({ _id: "u1", total_doacoes: 1 });
     mockTransactionManager.run.mockReset().mockImplementation((operation) => operation());
@@ -31,11 +35,37 @@ beforeEach(() => {
         mockItemRepository,
         mockCategoriaRepository,
         mockInteresseRepository,
-        { usuarioRepository: mockUsuarioRepository, transactionManager: mockTransactionManager }
+        { usuarioRepository: mockUsuarioRepository, transactionManager: mockTransactionManager, notificacaoService: mockNotificacaoService }
     );
 });
 
 describe("ItemDoacaoService", () => {
+
+    test.each([[null, 404], [{ ativo: false }, 400]])("bloqueia criação ou edição com categoria indisponível %j", async (categoria, statusCode) => {
+        mockCategoriaRepository.buscarPorId.mockResolvedValue(categoria);
+        mockItemRepository.buscarPorId.mockResolvedValue({ usuario_id: "u1", status: "DISPONIVEL" });
+        const dados = { titulo: "Livro", descricao: "Java", categoria_id: "c1", condicao_item: "USADO_BOM" };
+        await expect(service.criar(dados, { id: "u1", situacao: "ATIVO" })).rejects.toMatchObject({ statusCode });
+        await expect(service.atualizar("i1", { categoria_id: "c1" }, "u1")).rejects.toMatchObject({ statusCode });
+        expect(mockItemRepository.criar).not.toHaveBeenCalled();
+        expect(mockItemRepository.atualizarSeStatus).not.toHaveBeenCalled();
+    });
+
+    test.each(["DOADO", "CANCELADO"])("impede exclusão de item terminal %s", async (status) => {
+        mockItemRepository.buscarPorId.mockResolvedValue({ usuario_id: "u1", status });
+        await expect(service.deletar("i1", "u1")).rejects.toMatchObject({ statusCode: 400 });
+        expect(mockItemRepository.atualizarSeStatus).not.toHaveBeenCalled();
+    });
+
+    test.each(["deletar", "cancelarItem"])("avisa interessados ativos após %s", async (operacao) => {
+        mockItemRepository.buscarPorId.mockResolvedValue({ usuario_id: "u1", status: "DISPONIVEL", titulo: "Livro" });
+        mockInteresseRepository.listarAtivosPorItem.mockResolvedValue([{ usuario_interessado_id: "u2" }]);
+        if (operacao === "deletar") await service.deletar("i1", "u1");
+        else await service.cancelarItem("i1", "Motivo informado", { id: "u1" });
+        expect(mockNotificacaoService.criarNotificacoesComSeguranca).toHaveBeenCalledWith([
+            expect.objectContaining({ usuario_id: "u2", referencia_id: "i1", tipo: "ITEM_CANCELADO" }),
+        ]);
+    });
 
     describe("criar", () => {
         test.each([

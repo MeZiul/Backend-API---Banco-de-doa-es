@@ -118,6 +118,26 @@ describe("Filtros e projeções de Administração, Interesse e Denúncia", () =
       .toContain("usuario_id");
   });
 
+  test("restringe e-mails de denúncias e os inclui apenas na listagem administrativa", async () => {
+    const repository = new DenunciaRepository();
+    const listar = jest.spyOn(repository, "listarComPaginacao").mockResolvedValue({});
+    const findUnique = jest.fn().mockResolvedValue(null);
+    Object.defineProperty(repository, "client", { value: { denuncia: { findUnique } } });
+
+    await repository.listar({});
+    await repository.listar({ incluirEmails: true });
+    await repository.buscarPorIdDetalhado(testIds.denuncia);
+
+    for (const { path, select } of listar.mock.calls[0][1].populate) {
+      expect(select).not.toContain("email");
+      if (path !== "alvo_item_id") expect(select).toContain("nome");
+    }
+    expect(listar.mock.calls[1][1].populate.filter(({ select }) => select.includes("email"))).toHaveLength(3);
+    for (const relacao of ["denunciante", "alvo_usuario", "admin"]) {
+      expect(findUnique.mock.calls[0][0].include[relacao].select).not.toHaveProperty("email");
+    }
+  });
+
   test("InteresseRepository deve projetar item e usuários nas listagens", async () => {
     const repository = new InteresseRepository();
     const listarSpy = jest.spyOn(repository, "listarComPaginacao").mockResolvedValue({});
@@ -184,6 +204,17 @@ describe("Filtros e projeções de Administração, Interesse e Denúncia", () =
     expect(listarSpy.mock.calls[0][0]).not.toHaveProperty("email");
     expect(listarSpy.mock.calls[0][0]).not.toHaveProperty("cpf");
     expect(listarSpy.mock.calls[0][0]).not.toHaveProperty("perfil");
+  });
+
+  test("listagem administrativa sem filtro inclui todos os estados e feed continua disponível", async () => {
+    const repository = new ItemDoacaoRepository();
+    const listar = jest.spyOn(repository, "listarComPaginacao").mockResolvedValue({});
+
+    await repository.listarTodos({ filtros: {} });
+    await repository.listarDisponiveis({ filtros: {} });
+
+    expect(listar.mock.calls[0][0]).not.toHaveProperty("status");
+    expect(listar.mock.calls[1][0]).toHaveProperty("status", "DISPONIVEL");
   });
 
   test("ItemDoacaoRepository deve aplicar período e projeção administrativa", async () => {

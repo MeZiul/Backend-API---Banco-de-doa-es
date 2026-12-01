@@ -59,7 +59,6 @@ class InteresseRepository extends BaseRepository {
           select: {
             id: true,
             nome: true,
-            email: true,
             telefone: incluirTelefone,
             cidade: true,
             uf: true,
@@ -69,7 +68,6 @@ class InteresseRepository extends BaseRepository {
           select: {
             id: true,
             nome: true,
-            email: true,
             telefone: incluirTelefone,
             cidade: true,
             uf: true,
@@ -77,6 +75,10 @@ class InteresseRepository extends BaseRepository {
         },
       },
     });
+    if (record && incluirTelefone && record.status !== "ACEITO") {
+      if (record.usuario_interessado) delete record.usuario_interessado.telefone;
+      if (record.usuario_doador) delete record.usuario_doador.telefone;
+    }
     return this.mapRecord(record);
   }
 
@@ -85,10 +87,10 @@ class InteresseRepository extends BaseRepository {
       where: { item_id: itemId },
       include: {
         usuario_interessado: {
-          select: { id: true, nome: true, email: true, cidade: true, uf: true },
+          select: { id: true, nome: true, cidade: true, uf: true },
         },
         usuario_doador: {
-          select: { id: true, nome: true, email: true, cidade: true, uf: true },
+          select: { id: true, nome: true, cidade: true, uf: true },
         },
       },
       orderBy: { data_interesse: "desc" },
@@ -244,11 +246,11 @@ class InteresseRepository extends BaseRepository {
       populate: [
         {
           path: "usuario_interessado_id",
-          select: "nome email cidade uf"
+          select: "nome cidade uf"
         },
         {
           path: "usuario_doador_id",
-          select: "nome email cidade uf"
+          select: "nome cidade uf"
         }
       ]
     });

@@ -121,6 +121,7 @@ class AdministracaoService {
             filtros,
             page: Number(page),
             limit: Number(limit),
+            incluirEmails: true,
         });
     }
 
@@ -181,6 +182,7 @@ class AdministracaoService {
 
     async desbloquearUsuario(usuarioId, dados = {}, usuarioAdmin) {
         this.ensureAdmin(usuarioAdmin);
+        this.ensureAlvoDiferenteDoAtor(usuarioId, usuarioAdmin, "desbloquear");
 
         const usuario = await this.ensureUsuarioExists(usuarioId);
 
@@ -314,6 +316,10 @@ class AdministracaoService {
             throw this.createConflictError("O item já está cancelado.");
         }
 
+        if (item.status === "DOADO") {
+            throw this.createConflictError("Um item doado não pode ser cancelado.");
+        }
+
         const itemAtualizado = await this.executarAcaoAuditavel({
             executar: () => this.itemDoacaoRepository.atualizarSeStatus(itemId, item.status, {
                 status: "CANCELADO",
@@ -369,7 +375,8 @@ class AdministracaoService {
         const actorId = this.getActorId(usuarioAdmin);
         const respostaAdmin = dados.resposta_administrativa ?? dados.respostaAdministrativa ?? dados.resposta_admin ?? dados.respostaAdmin ?? null;
         const acaoTomada = dados.acao_tomada ?? dados.acaoTomada ?? null;
-        const denunciaAtualizada = await this.transactionManager.run(async () => {
+        const { denunciaAtualizada, itemCancelado } = await this.transactionManager.run(async () => {
+            let itemCancelado;
             const denunciaResolvida = await this.denunciaRepository.atualizarSeStatus(
                 denunciaId,
                 "EM_ANALISE",
@@ -390,6 +397,7 @@ class AdministracaoService {
                 const alvoAlterado = await this.aplicarAcaoProcedente(denuncia, dados);
                 if (alvoAlterado) {
                     const suspensao = denuncia.tipo_alvo === "USUARIO";
+                    if (!suspensao) itemCancelado = alvoAlterado;
                     await this.registrarAcao({
                         administrador_id: actorId,
                         tipo_acao: suspensao ? "BLOQUEIO_USUARIO" : "CANCELAMENTO_ITEM",
@@ -412,7 +420,7 @@ class AdministracaoService {
                 acao_tomada: acaoTomada,
             });
 
-            return denunciaResolvida;
+            return { denunciaAtualizada: denunciaResolvida, itemCancelado };
         });
 
         if (resultado === "PROCEDENTE" && denuncia.tipo_alvo === "USUARIO") {
@@ -421,11 +429,9 @@ class AdministracaoService {
 
         await this.notificarResultadoDenuncia(denuncia, resultado);
 
-        if (resultado === "PROCEDENTE" && denuncia.tipo_alvo === "ITEM") {
-            const interessesAtivos = await this.listarInteressesAtivosDoItem(
-                this.getEntityId(denuncia.alvo_item_id)
-            );
-            await this.notificarCancelamentoItem(denuncia.alvo_item_id, interessesAtivos);
+        if (itemCancelado) {
+            const interessesAtivos = await this.listarInteressesAtivosDoItem(this.getEntityId(itemCancelado));
+            await this.notificarCancelamentoItem(itemCancelado, interessesAtivos);
         }
 
         return denunciaAtualizada;
@@ -436,7 +442,7 @@ class AdministracaoService {
             const itemId = this.getEntityId(denuncia.alvo_item_id);
             const item = await this.ensureItemExists(itemId);
 
-            if (item.status === "CANCELADO") {
+            if (["CANCELADO", "DOADO"].includes(item.status)) {
                 return null;
             }
 

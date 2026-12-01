@@ -76,3 +76,33 @@ describe("InteresseRepository", () => {
     });
   });
 });
+
+test("retira e-mail dos participantes e protege o telefone se o aceite mudou", async () => {
+  const repository = new InteresseRepository();
+  const participante = { id: testIds.usuario, nome: "Pessoa", cidade: "Vilhena", uf: "RO", telefone: "69999999999" };
+  const findUnique = jest.fn(async ({ include }) => {
+    const projetar = ({ select }) => Object.fromEntries(Object.keys(select).filter((campo) => select[campo]).map((campo) => [campo, participante[campo]]));
+    return { id: testIds.item, status: findUnique.mock.calls.length === 1 ? "ACEITO" : "CANCELADO",
+      usuario_interessado: projetar(include.usuario_interessado),
+      usuario_doador: projetar(include.usuario_doador),
+    };
+  });
+  const findMany = jest.fn().mockResolvedValue([]);
+  attachClient(repository, { interesse: { findUnique, findMany } });
+  const listar = jest.spyOn(repository, "listarComPaginacao").mockResolvedValue({});
+
+  const aceito = await repository.buscarPorIdDetalhado(testIds.item, { incluirTelefone: true });
+  const cancelado = await repository.buscarPorIdDetalhado(testIds.item, { incluirTelefone: true });
+  await repository.listarPorItem(testIds.item);
+  await repository.listar({});
+
+  for (const campo of ["usuario_interessado_id", "usuario_doador_id"]) {
+    expect(aceito[campo]).toMatchObject({ nome: "Pessoa", cidade: "Vilhena", uf: "RO", telefone: "69999999999" });
+    expect(aceito[campo]).not.toHaveProperty("email");
+    expect(cancelado[campo]).not.toHaveProperty("telefone");
+  }
+  for (const relacao of ["usuario_doador", "usuario_interessado"]) {
+    expect(findMany.mock.calls[0][0].include[relacao].select).not.toHaveProperty("email");
+  }
+  expect(listar.mock.calls[0][1].populate.map(({ select }) => select)).toEqual(["nome cidade uf", "nome cidade uf"]);
+});

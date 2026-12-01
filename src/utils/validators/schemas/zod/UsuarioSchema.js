@@ -31,20 +31,7 @@ const UsuarioSchema = z
   })
   .strict();
 
-const UsuarioUpdateSchema = UsuarioSchema.omit({ senha: true, cpf: true })
-  .partial()
-  .extend({
-    senha: z
-      .string()
-      .min(8, "A senha deve ter pelo menos 8 caracteres.")
-      .refine((s) => senhaRegex.test(s), {
-        message:
-          "A senha deve conter pelo menos 1 letra maiúscula, 1 letra minúscula, 1 número e 1 caractere especial.",
-      })
-      .optional(),
-    foto_perfil: z.string().optional(),
-  })
-  .strict();
+const UsuarioUpdateSchema = UsuarioSchema.omit({ senha: true, cpf: true, email: true }).partial();
 
 const UFS_VALIDAS = [
   "AC", "AL", "AP", "AM", "BA", "CE",
@@ -115,7 +102,7 @@ const UsuarioExcluirSchema = z.object({
 
 const UsuarioSuspenderSchema = z.object({
   motivo: z.string().min(3, "Motivo é obrigatório."),
-  suspensao_ate: z.string().min(1, "Data de suspensão é obrigatória."),
+  suspensao_ate: z.string().date().or(z.string().datetime({ offset: true })),
 });
 
 const UsuarioResponseSchema = z

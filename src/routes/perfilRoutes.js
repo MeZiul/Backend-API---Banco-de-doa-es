@@ -27,7 +27,7 @@ router
         EnsureActiveUserMiddleware,
         EnsureAdminMiddleware,
         PreventEscalationMiddleware,
-        PerfilController.gerenciarAcesso
+        asyncWrapper(PerfilController.gerenciarAcesso)
     );
 
 export default router;

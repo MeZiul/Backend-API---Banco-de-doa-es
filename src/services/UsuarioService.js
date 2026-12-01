@@ -1,4 +1,5 @@
 import { CustomError } from "../utils/helpers/index.js";
+import { notificarInteressadosDoCancelamento } from "../utils/helpers/notificationHelper.js";
 import { normalizarCPF, validarCPF } from "../utils/verificarCPF.js";
 
 const VERSAO_TERMOS = "1.0";
@@ -8,12 +9,18 @@ class UsuarioService {
     itemDoacaoRepository,
     avaliacaoRepository,
     autenticacaoService,
+    fotoPerfilService,
+    interesseRepository,
+    notificacaoService,
     transactionManager = { run: (operation) => operation() },
   }) {
     this.repository = usuarioRepository;
     this.itemDoacaoRepository = itemDoacaoRepository;
     this.avaliacaoRepository = avaliacaoRepository;
     this.autenticacaoService = autenticacaoService;
+    this.fotoPerfilService = fotoPerfilService;
+    this.interesseRepository = interesseRepository;
+    this.notificacaoService = notificacaoService;
     this.transactionManager = transactionManager;
   }
 
@@ -145,65 +152,33 @@ class UsuarioService {
       });
     }
 
-    const { senha, cpf, perfil, situacao, ...dadosPermitidos } = dados;
-
-    if (dadosPermitidos.email) {
-      const emailExiste = await this.repository.buscarPorEmail(dadosPermitidos.email);
-      if (emailExiste && emailExiste._id.toString() !== id) {
-        throw new CustomError({
-          statusCode: 409,
-          errorType: 'emailAlreadyExists',
-          field: 'email',
-          customMessage: 'Este e-mail já está em uso.'
-        });
-      }
-    }
-
-    return this.transactionManager.run(async () => {
-      const usuarioAtualizado = await this.repository.atualizar(
-        id,
-        dadosPermitidos,
-      );
-
-      if (senha) {
-        await this.autenticacaoService.atualizarSenhaUsuario(id, senha);
-      }
-
-      return usuarioAtualizado;
-    });
+    const { senha, email, foto_perfil, cpf, perfil, situacao, ...dadosPermitidos } = dados;
+    return this.repository.atualizar(id, dadosPermitidos);
   }
 
-  async excluir(id, senha, actor = null) {
-    const usuarioExiste = await this.ensureExists(id);
-    if (actor && actor.perfil !== "ADMINISTRADOR" && actor.id !== id) {
+  async excluir(id, senha, actor) {
+    if (actor?.id !== id) {
       throw new CustomError({
         statusCode: 403,
-        customMessage: "Você não tem permissão para excluir esta conta.",
+        customMessage: "Somente o titular pode excluir a própria conta com senha.",
       });
     }
 
-    const senhaCorreta = await this.autenticacaoService.verificarSenhaUsuario(
-      id,
-      senha,
-    );
-    if (!senhaCorreta) {
-      throw new CustomError({
-        statusCode: 401,
-        customMessage: "Senha incorreta",
-      });
-    }
+    const { foto, itens } = await this.transactionManager.run(async () => {
+      const usuario = await this.ensureExists(id);
+      const senhaCorreta = await this.autenticacaoService.verificarSenhaUsuario(id, senha);
+      if (!senhaCorreta) {
+        throw new CustomError({ statusCode: 401, customMessage: "Senha incorreta" });
+      }
 
-    const itensEmAndamento =
-      await this.itemDoacaoRepository.buscarEmAndamentoPorUsuario(id);
-    if (itensEmAndamento?.length > 0) {
-      throw new CustomError({
-        statusCode: 400,
-        customMessage:
-          "Você possui doações em andamento. Finalize-as antes de excluir a conta.",
-      });
-    }
+      const itensEmAndamento = await this.itemDoacaoRepository.buscarEmAndamentoPorUsuario(id);
+      if (itensEmAndamento.length > 0) {
+        throw new CustomError({
+          statusCode: 400,
+          customMessage: "Você possui doações em andamento. Finalize-as antes de excluir a conta.",
+        });
+      }
 
-    await this.transactionManager.run(async () => {
       await this.repository.atualizar(id, {
         situacao: "INATIVO",
         nome: "Usuário Removido",
@@ -213,56 +188,26 @@ class UsuarioService {
         foto_perfil: null,
         bio: null,
       });
-
-      await this.itemDoacaoRepository.cancelarItensPorUsuario(id);
+      const itensCancelados = await this.itemDoacaoRepository.cancelarItensDisponiveisPorUsuario(id);
       await this.autenticacaoService.revogarSessoesUsuario(id);
-    });
+      return {
+        foto: usuario.foto_perfil,
+        itens: Array.isArray(itensCancelados) ? itensCancelados : [],
+      };
+    }, { isolationLevel: "Serializable" });
 
+    if (foto) await this.fotoPerfilService.apagarArquivo(foto);
+    if (this.interesseRepository && this.notificacaoService) {
+      for (const item of itens) {
+        await notificarInteressadosDoCancelamento(
+          this.interesseRepository,
+          this.notificacaoService,
+          item.id,
+          item.titulo,
+        );
+      }
+    }
     return { message: "Conta excluída com sucesso." };
-  }
-
-  async suspender(id, { motivo, suspensao_ate }) {
-    const usuario = await this.ensureExists(id);
-
-    if (usuario.situacao === "INATIVO") {
-      throw new CustomError({
-        statusCode: 400,
-        customMessage: "Não é possível suspender uma conta inativa.",
-      });
-    }
-
-    if (!motivo || !suspensao_ate) {
-      throw new CustomError({
-        statusCode: 400,
-        customMessage: "Motivo e data de suspensão são obrigatórios.",
-      });
-    }
-
-    const usuarioSuspenso = await this.repository.atualizar(id, {
-      situacao: "SUSPENSO",
-      motivo_suspensao: motivo,
-      suspensao_ate: new Date(suspensao_ate),
-    });
-
-    await this.autenticacaoService.revogarSessoesUsuario(id);
-    return usuarioSuspenso;
-  }
-
-  async reativar(id) {
-    const usuario = await this.ensureExists(id);
-
-    if (usuario.situacao !== "SUSPENSO") {
-      throw new CustomError({
-        statusCode: 400,
-        customMessage: "Apenas usuários suspensos podem ser reativados.",
-      });
-    }
-
-    return this.repository.atualizar(id, {
-      situacao: "ATIVO",
-      motivo_suspensao: null,
-      suspensao_ate: null,
-    });
   }
 
   async listar({ filtros, page, limit, actor }) {

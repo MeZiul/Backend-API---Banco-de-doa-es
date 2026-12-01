@@ -14,6 +14,16 @@ const mockRevogarSessoesUsuario = jest.fn();
 const mockBuscarUsuarioAtual = jest.fn();
 const mockBuscarPorCpf = jest.fn();
 const mockCompletarCadastro = jest.fn();
+const mockRegistrarAuditoria = jest.fn();
+
+jest.mock("../../repositories/AdministracaoRepository.js", () => ({
+    __esModule: true,
+    default: class {
+        criar(...args) {
+            return mockRegistrarAuditoria(...args);
+        }
+    },
+}));
 
 jest.mock("../../repositories/PerfilRepository.js", () => ({
     __esModule: true,
@@ -165,13 +175,24 @@ describe("Rotas de perfil pessoal", () => {
         const response = await request(app)
             .put("/perfil")
             .set("Authorization", createTestBearer(usuarioClaims()))
-            .send({ cidade: "Cuiabá" });
+            .send({ cidade: "Cuiabá", email: "  USUARIO@example.invalid  " });
 
         expect(response.statusCode).toBe(200);
         expect(PerfilRepository.atualizar).toHaveBeenCalledWith(
             testIds.usuario,
             { cidade: "Cuiabá" },
         );
+    });
+
+    test.each([
+        [{ email: "outro@example.invalid" }, "A alteração de e-mail requer confirmação e não pode ser feita por esta rota."],
+        [{ foto_perfil: "/arquivo-externo" }, null],
+    ])("PUT /perfil bloqueia campos sensíveis %j", async (dados, mensagem) => {
+        PerfilRepository.buscarPorId.mockResolvedValue({ _id: testIds.usuario, email: "usuario@example.invalid" });
+        const resposta = await request(app).put("/perfil").set("Authorization", createTestBearer(usuarioClaims())).send(dados);
+        expect(resposta.statusCode).toBe(400);
+        if (mensagem) expect(resposta.body.message).toBe(mensagem);
+        expect(PerfilRepository.atualizar).not.toHaveBeenCalled();
     });
 
     test("PUT /perfil rejeita mass assignment de acesso e campos administrativos", async () => {
@@ -282,6 +303,13 @@ describe("PATCH /admin/usuarios/:id/perfil", () => {
         expectNenhumaAlteracaoDeAcesso();
     });
 
+    test("valida o ID antes de alterar papel ou registrar auditoria", async () => {
+        const resposta = await patchPerfil("id-invalido", adminClaims(), { perfil: "ADMINISTRADOR" });
+        expect(resposta.statusCode).toBe(400);
+        expectNenhumaAlteracaoDeAcesso();
+        expect(mockRegistrarAuditoria).not.toHaveBeenCalled();
+    });
+
     test("permite promover usuário comum a administrador e revoga suas sessões", async () => {
         const response = await patchPerfil(testIds.doador, adminClaims(), {
             perfil: "ADMINISTRADOR",
@@ -290,6 +318,9 @@ describe("PATCH /admin/usuarios/:id/perfil", () => {
         expect(response.statusCode).toBe(200);
         expect(response.body.data).toMatchObject({ _id: testIds.doador, perfil: "ADMINISTRADOR" });
         expect(PerfilRepository.atualizar).toHaveBeenCalledWith(testIds.doador, { perfil: "ADMINISTRADOR" });
+        expect(mockRegistrarAuditoria).toHaveBeenCalledWith(expect.objectContaining({
+            administrador_id: testIds.admin, alvo_id: testIds.doador, tipo_acao: "ALTERACAO_ACESSO_USUARIO",
+        }));
         expect(mockRevogarSessoesUsuario).toHaveBeenCalledWith(testIds.doador);
     });
 
