@@ -108,4 +108,24 @@ test("falha no rollback da foto registra aviso e preserva o erro original", asyn
     repository.atualizar.mockRejectedValueOnce(new Error("banco indisponível"));
     await expect(service.definir("u1", arquivo())).rejects.toThrow("banco indisponível");
     expect(warn).toHaveBeenCalledWith("Falha ao desfazer o upload da foto de perfil.");
+    warn.mockRestore();
+});
+
+test("falha ao registrar pendência de remoção loga erro sem propagar exceção", async () => {
+    const s3 = { bucket: "teste", publicUrl: "https://publico.example.test", client: { send: jest.fn().mockRejectedValueOnce(new Error("timeout S3")) } };
+    const fila = {
+        upsert: jest.fn().mockRejectedValueOnce(new Error("banco indisponível")),
+    };
+    const warn = jest.spyOn(logger, "warn").mockImplementation(() => {});
+    const logError = jest.spyOn(logger, "error").mockImplementation(() => {});
+    service = new FotoPerfilService(repository, directory, s3, () => fila);
+    repository.buscarPorId.mockResolvedValue({ _id: "u1", foto_perfil: `${s3.publicUrl}/perfil/foto.png` });
+
+    await expect(service.remover("u1")).resolves.toMatchObject({ foto_perfil: null });
+    expect(logError).toHaveBeenCalledWith(
+        "Falha ao registrar pendência de remoção de objeto.",
+        expect.objectContaining({ chave: "perfil/foto.png", storage: "S3" }),
+    );
+    warn.mockRestore();
+    logError.mockRestore();
 });

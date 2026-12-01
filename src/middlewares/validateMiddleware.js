@@ -5,7 +5,7 @@ export const validate = (schema, source = 'body') => (req, res, next) => {
     try {
         const validatedData = schema.parse(req[source]);
         if (source === "query") {
-            Object.defineProperty(req, "query", { value: validatedData, configurable: true, enumerable: true });
+            Object.defineProperty(req, "query", { value: validatedData, configurable: true, enumerable: true, writable: true });
         } else {
             req[source] = validatedData;
         }

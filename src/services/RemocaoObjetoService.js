@@ -34,11 +34,19 @@ export async function removerObjetoOuRegistrar(chave, destino, fila = filaPadrao
         await apagarObjeto(objeto, destino);
     } catch (error) {
         logger.warn("Falha ao remover objeto. Registrando para nova tentativa.", { chave, storage: objeto.storage });
-        await fila().upsert({
-            where: { storage_bucket_chave: objeto },
-            create: { ...objeto, tentativas: 1 },
-            update: {},
-        });
+        try {
+            await fila().upsert({
+                where: { storage_bucket_chave: objeto },
+                create: { ...objeto, tentativas: 1 },
+                update: {},
+            });
+        } catch (queueError) {
+            logger.error("Falha ao registrar pendência de remoção de objeto.", {
+                chave,
+                storage: objeto.storage,
+                erro: queueError?.message,
+            });
+        }
     }
 }
 
