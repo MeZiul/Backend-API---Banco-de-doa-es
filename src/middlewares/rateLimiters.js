@@ -64,3 +64,15 @@ export const passwordResetLimiter = rateLimit({
         message: "Muitas tentativas de redefinição. Tente novamente mais tarde."
     }
 });
+
+// Relatos de problema pela Central de Ajuda: generoso para uma turma no mesmo NAT, mas barra spam.
+export const reporteLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 30,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    skip: ignorarLimite,
+    message: {
+        message: "Muitos relatos enviados. Tente novamente mais tarde."
+    }
+});
