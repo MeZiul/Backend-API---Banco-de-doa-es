@@ -54,7 +54,9 @@ deploy:
         printf '%s\n' "$_SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/deploy_key"
       fi
       chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
+      # O registry derruba conexões da VM no meio do pull; as camadas já baixadas ficam,
+      # então repetir o pull completa a imagem (ver #225).
       printf '%s\n' "$_SSH_DEPLOY_DIR" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
         -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
         -o ConnectTimeout=10 -o IdentitiesOnly=yes -i "$ssh_dir/deploy_key" -- "$_SSH_CONNECTION_URL" \
-        'IFS= read -r deploy_dir && cd "$deploy_dir" && docker compose pull && docker compose up -d --wait --wait-timeout 120'
+        'IFS= read -r deploy_dir && cd "$deploy_dir" && for tentativa in 1 2 3 4 5; do docker compose pull && baixou=1 && break; echo "pull falhou (tentativa $tentativa), repetindo"; sleep 15; done && [ "$baixou" = 1 ] && docker compose up -d --wait --wait-timeout 120'
