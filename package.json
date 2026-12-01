@@ -16,7 +16,8 @@
     "db:studio": "prisma studio",
     "db:validate": "prisma validate",
     "db:format": "prisma format",
-    "seed": "node src/seeds/seedDoaI.js"
+    "seed": "node src/seeds/seedDoaI.js",
+    "seed:cypress": "node src/seeds/seedCypress.js"
   },
   "repository": {
     "type": "git",

@@ -56,7 +56,56 @@ services:
         condition: service_healthy
     command: ["sh", "-c", "npm run db:migrate:deploy && npm start"]
 
+  api-test:
+    profiles:
+      - cypress
+    build:
+      context: .
+      target: development
+      args:
+        NODE_ENV: production
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+
+      # Banco exclusivo para testes
+      DATABASE_URL: postgresql://doai:doai_local@postgres-test:5432/doai_test?schema=public
+
+      # Autenticação
+      BETTER_AUTH_URL: http://localhost:7341
+      FRONTEND_URL: http://localhost:5173
+      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:5173
+
+      # Rate limiting para Cypress
+      AUTH_SIGN_IN_RATE_LIMIT: 100
+      LOGIN_RATE_LIMIT: 100
+      REGISTRATION_RATE_LIMIT: 100
+
+      # Seed Cypress
+      ALLOW_CYPRESS_SEED: "true"
+      CYPRESS_USER_PASSWORD: "${CYPRESS_USER_PASSWORD:-}"
+      CYPRESS_ADMIN_PASSWORD: "${CYPRESS_ADMIN_PASSWORD:-}"
+
+      UPLOADS_DIR: /node-app/uploads
+
+    ports:
+      - "127.0.0.1:7341:7340"
+
+    volumes:
+      - vol-uploads-test:/node-app/uploads
+
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+
+    command:
+      - sh
+      - -c
+      - npm run db:migrate:deploy && npm start
+
 volumes:
   vol-postgres:
   vol-postgres-test:
   vol-uploads:
+  vol-uploads-test:

@@ -39,6 +39,11 @@ function getTrustedOrigins() {
 
   return [...new Set([getBaseUrl(), process.env.FRONTEND_URL, ...configured].filter(Boolean))];
 }
+function lerLimite(variavel, padrao) {
+  const valor = Number(process.env[variavel]);
+
+  return Number.isSafeInteger(valor) && valor > 0 ? valor : padrao;
+}
 
 const mailService = new MailService();
 
@@ -139,6 +144,15 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, token }) => {
       await mailService.enviarLinkRecuperacao({ email: user.email, token });
     },
+  },
+  rateLimit: {
+    enabled: true,
+    customRules: {
+      "/sign-in/email": {
+        window: 10,
+        max: lerLimite("AUTH_SIGN_IN_RATE_LIMIT", 3)
+      }
+    }
   },
   session: {
     expiresIn: SESSION_EXPIRES_IN_SECONDS,

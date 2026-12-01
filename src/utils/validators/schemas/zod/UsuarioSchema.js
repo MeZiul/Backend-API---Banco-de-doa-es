@@ -159,24 +159,43 @@ export {
 
 const UsuarioSeedSchema = z
   .object({
-    nome: z.string().min(1, "nome é obrigatório"),
-    email: z.string().email("email inválido"),
-    cpf: z.string().min(11, "cpf é obrigatório"),
-    senha: z.string().min(1, "senha é obrigatória"),
-    cidade: z.string().min(1, "cidade é obrigatória"),
-    uf: z.string().length(2, "uf deve ter 2 caracteres"),
+    nome: z.string().min(3, "Nome inválido."),
+    email: z.string().email("E-mail inválido."),
+    cpf: z.string().regex(/^\d{11}$/, "CPF inválido."),
+    senha: z.string().min(1, "Senha obrigatória."),
+    cidade: z.string().min(2, "Cidade obrigatória."),
+    uf: z.string().length(2).toUpperCase().refine((uf) => UFS_VALIDAS.includes(uf), { message: "UF inválida." }),
     telefone: z.string().nullable(),
     foto_perfil: z.string().nullable(),
-    bio: z.string().nullable(),
+    bio: z.string().max(500).nullable(),
     perfil: z.enum(["USUARIO", "ADMINISTRADOR"]),
     situacao: z.enum(["ATIVO", "SUSPENSO", "INATIVO"]),
     motivo_suspensao: z.string().nullable(),
     suspensao_ate: z.date().nullable(),
     email_verificado: z.boolean(),
-    media_avaliacoes: z.number(),
-    total_avaliacoes: z.number(),
-    total_doacoes: z.number(),
+    cadastro_completo: z.boolean(),
+    termos_aceitos_em: z.date().nullable(),
+    versao_termos: z.string().nullable(),
+    media_avaliacoes: z.number().min(0).max(5),
+    total_avaliacoes: z.number().int().nonnegative(),
+    total_doacoes: z.number().int().nonnegative(),
   })
-  .strict();
+  .strict()
+  .superRefine((usuario, ctx) => {
+    if (usuario.situacao === "SUSPENSO") {
+      if (!usuario.motivo_suspensao?.trim()) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["motivo_suspensao"], message: "Usuário suspenso deve possuir justificativa." });
+      }
+
+      if (!usuario.suspensao_ate) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["suspensao_ate"], message: "Usuário suspenso deve possuir prazo." });
+      }
+    }
+
+    if (Boolean(usuario.termos_aceitos_em) !== Boolean(usuario.versao_termos)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["termos_aceitos_em"], message: "Data de aceite e versão dos termos devem ser consistentes." });
+    }
+  });
+
 
 export { UsuarioSeedSchema };
