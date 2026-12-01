@@ -278,6 +278,7 @@ describe("Rotas de Usuario", () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.body.data).toHaveLength(1);
+      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, {});
     });
 
     test("ativa paginação com page ou limit e valida status", async () => {
