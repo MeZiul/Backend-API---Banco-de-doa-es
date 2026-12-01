@@ -5,7 +5,7 @@ import { expect, jest, test } from "@jest/globals";
 import { validate } from "../../middlewares/validateMiddleware.js";
 import CommonResponse from "../../utils/helpers/CommonResponse.js";
 import errorHandler from "../../utils/helpers/errorHandler.js";
-import { z } from "zod-v3";
+import { z } from "zod";
 
 const app = express();
 app.use(express.json({ limit: 64 }));
