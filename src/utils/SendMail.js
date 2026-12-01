@@ -30,6 +30,9 @@ function getTransporter() {
     port: Number(port),
     secure,
     auth,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
   });
 
   return cachedTransporter;
@@ -63,7 +66,7 @@ class SendMail {
       console.info('Email enviado: %s', info.messageId);
       return { ok: true, messageId: info.messageId, info };
     } catch (err) {
-      console.error('Erro ao enviar email:', err);
+      console.error('Erro ao enviar email.');
       return { ok: false, error: true, code: 500, message: 'Erro interno do Servidor', details: err.message };
     }
   }

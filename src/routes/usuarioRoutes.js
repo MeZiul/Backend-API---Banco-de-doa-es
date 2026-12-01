@@ -5,12 +5,14 @@ import AuthMiddleware from "../middlewares/AuthMiddleware.js";
 import authorize from "../middlewares/authorize.js";
 import EnsureCompleteRegistrationMiddleware from "../middlewares/EnsureCompleteRegistrationMiddleware.js";
 
+import { registrationLimiter } from "../middlewares/rateLimiters.js";
+
 const router = express.Router();
 const ControllerUser = new UsuarioController();
 const activeUserOnly = [AuthMiddleware, EnsureCompleteRegistrationMiddleware];
 
 router
-  .post("/usuario", asyncWrapper(ControllerUser.cadastrar))
+  .post("/usuario", registrationLimiter, asyncWrapper(ControllerUser.cadastrar))
 
   .get("/usuario", ...activeUserOnly, asyncWrapper(ControllerUser.listar))
 

@@ -85,7 +85,7 @@ app.use(compression());
 // Avisa o dashboard em tempo real depois de cada escrita bem-sucedida (inclui o cadastro do Better Auth).
 app.use(metricasMudanca);
 
-// O handler do Better Auth deve receber o corpo bruto antes do parser JSON do Express.
+// As rotas do Better Auth aplicam seu próprio limite antes do parser JSON global.
 registerBetterAuthRoutes(app);
 
 app.use(express.json());

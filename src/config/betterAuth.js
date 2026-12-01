@@ -6,14 +6,11 @@ import { preencherIssuerDaConta } from "./accountIssuer.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins";
 import MailService from "../infra/MailService.js";
+import logger from "../utils/logger.js";
 import { getPrisma } from "./prisma.js";
 
 const SESSION_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
-const CREDENTIAL_ISSUER = "local:credential";
-const CREDENTIAL_PROVIDER = "credential";
-const GOOGLE_ISSUER = "https://accounts.google.com";
-const GOOGLE_PROVIDER = "google";
 
 function getBaseUrl() {
   return (
@@ -90,38 +87,6 @@ export const auth = betterAuth({
         before: createSessionStatusGuard(),
       },
     },
-    account: {
-      create: {
-        before: async (account) => {
-          if (account.providerId === CREDENTIAL_PROVIDER) {
-            return {
-              data: {
-                ...account,
-                issuer: CREDENTIAL_ISSUER
-              }
-            };
-          }
-
-          if (account.providerId === GOOGLE_PROVIDER) {
-            return {
-              data: {
-                ...account,
-                issuer: GOOGLE_ISSUER
-              }
-            };
-          }
-        }
-      }
-    }
-  },
-  account: {
-    additionalFields: {
-      issuer: {
-        type: "string",
-        required: false,
-        input: false
-      }
-    }
   },
   user: {
     modelName: "usuario",
@@ -177,18 +142,11 @@ export const auth = betterAuth({
       hash: (password) => bcrypt.hash(password, 12),
       verify: ({ hash, password }) => bcrypt.compare(password, hash),
     },
-    sendResetPassword: async ({ user, token }) => {
-      await mailService.enviarLinkRecuperacao({ email: user.email, token });
+    sendResetPassword: ({ user, token }) => {
+      void mailService.enviarLinkRecuperacao({ email: user.email, token }).catch(() => {
+        logger.warn("Falha no envio do e-mail de recuperação de senha.");
+      });
     },
-  },
-  rateLimit: {
-    enabled: process.env.RATE_LIMIT_ATIVO !== "false",
-    customRules: {
-      "/sign-in/email": {
-        window: 10,
-        max: lerLimite("AUTH_SIGN_IN_RATE_LIMIT", 3)
-      }
-    }
   },
   session: {
     expiresIn: SESSION_EXPIRES_IN_SECONDS,
@@ -206,7 +164,7 @@ export const auth = betterAuth({
     window: 60,
     max: 600,
     customRules: {
-      "/sign-in/*": { window: 60, max: 30 },
+      "/sign-in/*": { window: 60, max: lerLimite("AUTH_SIGN_IN_RATE_LIMIT", 30) },
       "/sign-up/*": { window: 60, max: 30 },
       "/request-password-reset": { window: 60, max: 10 },
     },
