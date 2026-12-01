@@ -117,16 +117,17 @@ describe("Item images: untrusted bytes and compensation", () => {
 });
 
 describe("Item images: S3 bucket storage", () => {
-    let s3Client, s3Service;
+    let s3Client, s3Service, fila;
     const publicUrl = "https://doai-imagens.web.fslab.dev";
 
     beforeEach(() => {
         s3Client = { send: jest.fn().mockResolvedValue({}) };
+        fila = { upsert: jest.fn() };
         s3Service = new ImagemItemService(repository, path.join(directory, "itens"), {
             client: s3Client,
             bucket: "doai-imagens",
             publicUrl,
-        });
+        }, () => fila);
     });
 
     test.each(["jpeg", "png", "webp"])("uploads %s to S3 under itens/ and returns public bucket URL", async format => {
@@ -249,6 +250,9 @@ describe("Item images: S3 bucket storage", () => {
     test("defaults S3Client region to garage with forcePathStyle and reuses lazy instance", async () => {
         process.env.S3_BUCKET = "doai-imagens";
         process.env.S3_PUBLIC_URL = publicUrl;
+        process.env.S3_ENDPOINT = "https://s3.example.test";
+        process.env.S3_ACCESS_KEY_ID = "mock-access";
+        process.env.S3_SECRET_ACCESS_KEY = "mock-secret";
         delete process.env.S3_REGION;
 
         const envService = new ImagemItemService(repository, path.join(directory, "itens"));
@@ -275,6 +279,9 @@ describe("Item images: S3 bucket storage", () => {
         expect(result).toEqual({ fotos: [] });
         expect(repository.atualizar).toHaveBeenCalledWith("item", { $pull: { fotos: { _id: "photo-1" } } });
         expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(fila.upsert).toHaveBeenCalledWith(expect.objectContaining({
+            create: { chave: "itens/abcdef1234.png", bucket: "doai-imagens", storage: "S3", tentativas: 1 },
+        }));
     });
 
     test("logs warning when S3 DeleteObject fails during upload rollback and still rethrows original error", async () => {

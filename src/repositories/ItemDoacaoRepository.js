@@ -1,3 +1,4 @@
+import logger from "../utils/logger.js";
 import BaseRepository from "./base/BaseRepository.js";
 import ItemDoacaoFilterBuilder from "./filters/ItemDoacaoFilterBuilder.js";
 import { CustomError } from "../utils/helpers/index.js";
@@ -160,9 +161,8 @@ class ItemDoacaoRepository extends BaseRepository {
 
   async buscarDetalhes(id) {
     try {
-      const record = await this.delegate.update({
+      const record = await this.delegate.findUnique({
         where: { id: String(id) },
-        data: { visualizacoes: { increment: 1 } },
         include: {
           ...DEFAULT_INCLUDE,
           categoria: { select: { id: true, nome: true, descricao: true } },
@@ -177,9 +177,12 @@ class ItemDoacaoRepository extends BaseRepository {
           },
         },
       });
-      return this.mapRecord(record);
+      if (!record) return null;
+
+      const incremento = this.client.$executeRaw`UPDATE "ItemDoacao" SET visualizacoes = visualizacoes + 1 WHERE id = ${String(id)}`;
+      void incremento.catch((error) => logger.warn("Falha ao incrementar visualizações do item.", { erro: error.message }));
+      return this.mapRecord({ ...record, visualizacoes: record.visualizacoes + 1 });
     } catch (error) {
-      if (error?.code === "P2025") return null;
       throw mapPrismaErrorToLegacy(error);
     }
   }

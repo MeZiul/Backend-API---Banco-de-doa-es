@@ -5,6 +5,7 @@ import {
   CategoriaIdSchema,
   CategoriaQuerySchema,
 } from "../utils/validators/schemas/zod/CategoriaSchema.js";
+import { isAdmin } from "../utils/helpers/index.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
 
 class CategoriaController {
@@ -12,7 +13,8 @@ class CategoriaController {
   listar = async (req, res, next) => {
     try {
       const { limite, page, ...filtros } = CategoriaQuerySchema.parse(req.query ?? {});
-      const data = await categoriaService.listar({ filtros, page, limit: limite }, req.user);
+      const data = await categoriaService.listar({ filtros, page, limit: limite }, isAdmin(req.user));
+      if (req.route?.path === "/categorias") res.set("Cache-Control", "public, max-age=60");
       return CommonResponse.success(res, data);
     } catch (e) { next(e); }
   };

@@ -258,6 +258,7 @@ model ItemDoacao {
   @@index([uf])
   @@index([status, data_cadastro(sort: Desc)])
   @@index([status, visualizacoes(sort: Desc)])
+  @@index([status, total_interesses(sort: Desc)])
 }
 
 model FotoItemDoacao {
@@ -412,4 +413,20 @@ model ReporteProblema {
 
   @@index([status, data_criacao(sort: Desc)])
   @@index([categoria])
+}
+
+enum StorageObjeto {
+  S3
+  LOCAL
+}
+
+model ObjetoPendenteRemocao {
+  id        String        @id @default(uuid())
+  chave     String
+  storage   StorageObjeto
+  bucket    String        @default("")
+  tentativas Int          @default(0)
+  criado_em DateTime      @default(now())
+
+  @@unique([storage, bucket, chave])
 }

@@ -47,10 +47,25 @@ describe("Reportes de problema", () => {
     expect(ReporteProblemaRepository.criar).toHaveBeenCalledWith(expect.objectContaining({ ...relato, usuario_id: null }));
   });
 
+  test("Bearer inválido vincula o relato de login a nenhum usuário", async () => {
+    const resposta = await request(appVisitante).post("/reportes").set("Authorization", "Bearer token-invalido")
+      .send({ ...relato, categoria: "LOGIN_CONTA" });
+    expect(resposta.status).toBe(201);
+    expect(ReporteProblemaRepository.criar).toHaveBeenCalledWith(expect.objectContaining({ usuario_id: null, categoria: "LOGIN_CONTA" }));
+  });
+
   test("com sessão, o relato fica ligado à conta", async () => {
     const resposta = await request(app).post("/reportes").set("Authorization", createTestBearer(usuario)).send(relato);
     expect(resposta.status).toBe(201);
     expect(ReporteProblemaRepository.criar).toHaveBeenCalledWith(expect.objectContaining({ usuario_id: usuario.id }));
+  });
+
+  test("uma conta suspensa ainda pode reportar problemas de login", async () => {
+    const suspenso = createRegularUser({ situacao: "SUSPENSO" });
+    const resposta = await request(appVisitante).post("/reportes").set("Authorization", createTestBearer(suspenso))
+      .send({ ...relato, categoria: "LOGIN_CONTA" });
+    expect(resposta.status).toBe(201);
+    expect(ReporteProblemaRepository.criar).toHaveBeenCalledWith(expect.objectContaining({ usuario_id: suspenso.id }));
   });
 
   test("recusa relato sem descrição, categoria inválida ou campo desconhecido", async () => {
