@@ -1,7 +1,7 @@
-import { perfilService, usuarioService } from "../containers/services.index.js";
+import { desativacaoContaService, perfilService, usuarioService } from "../containers/services.index.js";
 import FotoPerfilService from "../services/FotoPerfilService.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
-import { atualizarPerfilSchema, gerenciarPerfilSchema } from "../utils/validators/schemas/zod/GerenciarPerfilSchema.js";
+import { atualizarPerfilSchema, confirmarDesativacaoSchema, gerenciarPerfilSchema, solicitarCodigoDesativacaoSchema } from "../utils/validators/schemas/zod/GerenciarPerfilSchema.js";
 import { UsuarioCompletarCadastroSchema } from "../utils/validators/schemas/zod/UsuarioSchema.js";
 class PerfilController {
 
@@ -56,9 +56,28 @@ class PerfilController {
         }
     }
 
+    requisitosDesativacao = async (req, res, next) => {
+        try {
+            return CommonResponse.success(res, await desativacaoContaService.requisitos(req.user.id));
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    solicitarCodigoDesativacao = async (req, res, next) => {
+        try {
+            const { senha } = solicitarCodigoDesativacaoSchema.parse(req.body ?? {});
+            const resultado = await desativacaoContaService.solicitarCodigo(req.user.id, senha);
+            return CommonResponse.success(res, resultado, 200, "Enviamos um código para o seu e-mail.");
+        } catch (error) {
+            next(error);
+        }
+    }
+
     desativar = async (req, res, next) => {
         try {
-            await perfilService.desativarPerfil(req.user.id);
+            const dados = confirmarDesativacaoSchema.parse(req.body ?? {});
+            await desativacaoContaService.confirmar(req.user.id, dados);
             return res.status(204).send();
         } catch (error) {
             next(error);

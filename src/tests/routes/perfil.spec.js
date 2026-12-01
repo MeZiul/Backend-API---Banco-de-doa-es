@@ -46,6 +46,18 @@ jest.mock("../../containers/services.autenticacao.container.js", () => ({
     },
 }));
 
+const mockConfirmarDesativacao = jest.fn();
+const mockSolicitarCodigo = jest.fn();
+
+jest.mock("../../containers/services.desativacaoConta.container.js", () => ({
+    __esModule: true,
+    desativacaoContaService: {
+        confirmar: (...args) => mockConfirmarDesativacao(...args),
+        solicitarCodigo: (...args) => mockSolicitarCodigo(...args),
+        requisitos: async () => ({ precisa_senha: true }),
+    },
+}));
+
 jest.mock("../../infra/PrismaTransactionManager.js", () => ({
     __esModule: true,
     default: {
@@ -180,26 +192,32 @@ describe("Rotas de perfil pessoal", () => {
         expect(mockRevogarSessoesUsuario).not.toHaveBeenCalled();
     });
 
-    test("DELETE /perfil desativa a conta autenticada e revoga suas sessões", async () => {
-        PerfilRepository.buscarPorId.mockResolvedValue({
-            _id: testIds.usuario,
-            situacao: "ATIVO",
-        });
-        PerfilRepository.atualizar.mockResolvedValue({
-            _id: testIds.usuario,
-            situacao: "INATIVO",
-        });
+    test("DELETE /perfil exige o código de 6 dígitos e confirma só a conta autenticada", async () => {
+        mockConfirmarDesativacao.mockReset().mockResolvedValue({ message: "ok" });
+
+        const semCodigo = await request(app)
+            .delete("/perfil")
+            .set("Authorization", createTestBearer(usuarioClaims()));
+        expect(semCodigo.statusCode).toBe(400);
+        expect(mockConfirmarDesativacao).not.toHaveBeenCalled();
 
         const response = await request(app)
             .delete("/perfil")
-            .set("Authorization", createTestBearer(usuarioClaims()));
+            .set("Authorization", createTestBearer(usuarioClaims()))
+            .send({ senha: "SenhaCerta1", codigo: "123456" });
 
         expect(response.statusCode).toBe(204);
-        expect(PerfilRepository.atualizar).toHaveBeenCalledWith(
-            testIds.usuario,
-            { situacao: "INATIVO" },
-        );
-        expect(mockRevogarSessoesUsuario).toHaveBeenCalledWith(testIds.usuario);
+        expect(mockConfirmarDesativacao).toHaveBeenCalledWith(testIds.usuario, { senha: "SenhaCerta1", codigo: "123456" });
+    });
+
+    test("POST /perfil/desativacao/codigo repassa a senha da conta autenticada", async () => {
+        mockSolicitarCodigo.mockReset().mockResolvedValue({ enviado_para: "p***@example.invalid" });
+        const response = await request(app)
+            .post("/perfil/desativacao/codigo")
+            .set("Authorization", createTestBearer(usuarioClaims()))
+            .send({ senha: "SenhaCerta1" });
+        expect(response.statusCode).toBe(200);
+        expect(mockSolicitarCodigo).toHaveBeenCalledWith(testIds.usuario, "SenhaCerta1");
     });
 });
 
