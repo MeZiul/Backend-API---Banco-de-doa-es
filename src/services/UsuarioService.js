@@ -251,9 +251,9 @@ class UsuarioService {
     };
   }
 
-  async listarItens(id, actor = null) {
+  async listarItens(id, filtros) {
     await this.ensureExists(id);
-    return this.itemDoacaoRepository.listarPorUsuario(id);
+    return this.itemDoacaoRepository.listarPorUsuario(id, filtros);
   }
 
   async listarAvaliacoes(id, actor = null) {

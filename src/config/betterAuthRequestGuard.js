@@ -1,5 +1,6 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { z } from "zod";
+import { MENSAGEM_LIMITE_SENHA, MENSAGEM_SENHA_FORTE, SENHA_FORTE, senhaDentroDoLimite } from "../utils/politicaSenha.js";
 import UsuarioRepository from "../repositories/UsuarioRepository.js";
 import { normalizarCPF, validarCPF } from "../utils/verificarCPF.js";
 
@@ -12,11 +13,8 @@ const UFS = new Set([
 const strongPasswordSchema = z
   .string()
   .min(8, "A senha deve ter pelo menos 8 caracteres.")
-  .max(128, "A senha deve ter no máximo 128 caracteres.")
-  .regex(
-    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,128}$/,
-    "A senha deve conter pelo menos 1 letra maiúscula, 1 letra minúscula, 1 número e 1 caractere especial.",
-  );
+  .refine(senhaDentroDoLimite, MENSAGEM_LIMITE_SENHA)
+  .refine((senha) => SENHA_FORTE.test(senha), MENSAGEM_SENHA_FORTE);
 
 const signUpSchema = z
   .object({
@@ -122,9 +120,7 @@ function createBetterAuthRequestGuard({
   usuarioRepository = new UsuarioRepository(),
 } = {}) {
   return createAuthMiddleware(async (ctx) => {
-    if (ctx.method !== "POST") return;
-
-    if (ctx.path === "/sign-up/email") {
+    if (ctx.path === "/sign-up/email" && ctx.request) {
       const body = validateSignUpBody(ctx.body);
       const usuarioComCpf = await usuarioRepository.buscarPorCpf(body.cpf);
       if (usuarioComCpf) {
@@ -136,7 +132,7 @@ function createBetterAuthRequestGuard({
       return { context: { body } };
     }
 
-    if (ctx.path === "/reset-password") {
+    if (ctx.path === "/reset-password" && (!ctx.request || !ctx.method || ctx.method === "POST")) {
       return {
         context: {
           body: validateResetPasswordBody(ctx.body, ctx.query),

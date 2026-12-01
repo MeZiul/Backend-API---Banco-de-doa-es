@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { fromNodeHeaders } from "better-auth/node";
 import { getPrisma, runInTransaction } from "../config/prisma.js";
+import { MENSAGEM_LIMITE_SENHA, senhaDentroDoLimite } from "../utils/politicaSenha.js";
 import AuthHelper from "../utils/AuthHelper.js";
 import { CustomError } from "../utils/helpers/index.js";
 
@@ -29,6 +30,8 @@ function mapBetterAuthError(error, fallbackMessage) {
     ACCOUNT_INACTIVE: "Conta inativa.",
     ACCOUNT_UNAVAILABLE: "Conta indisponível.",
     INVALID_TOKEN: "Token inválido ou expirado.",
+    WEAK_PASSWORD: error.body?.message,
+    PASSWORD_TOO_LONG: MENSAGEM_LIMITE_SENHA,
     PASSWORD_TOO_SHORT: "A senha deve ter no mínimo 8 caracteres.",
     USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
       "E-mail já cadastrado. Faça login ou recupere sua senha.",
@@ -217,11 +220,12 @@ class AutenticacaoService {
       select: { password: true },
     });
 
-    if (!account?.password) return false;
+    if (!account?.password || !senhaDentroDoLimite(senha)) return false;
     return this.passwordHelper.comparePassword(senha, account.password);
   }
 
   async atualizarSenhaUsuario(usuarioId, novaSenha, { revogarSessoes = true } = {}) {
+    if (!senhaDentroDoLimite(novaSenha)) throw createOperationalError(400, MENSAGEM_LIMITE_SENHA);
     const password = await this.passwordHelper.hashPassword(novaSenha);
 
     return this.transactionRunner(async (prisma) => {

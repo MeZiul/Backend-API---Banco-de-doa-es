@@ -137,6 +137,21 @@ describe("ItemDoacaoRepository - consistência de interesse", () => {
   });
 });
 
+test("lista até 200 itens no legado e pagina somente quando solicitado", async () => {
+  const repository = new ItemDoacaoRepository();
+  const findMany = jest.fn().mockResolvedValue([]);
+  const count = jest.fn().mockResolvedValue(37);
+  attachClient(repository, { itemDoacao: { findMany, count } });
+
+  await expect(repository.listarPorUsuario(testIds.usuario, { status: "DOADO" })).resolves.toEqual([]);
+  expect(findMany.mock.calls[0][0]).toMatchObject({ where: { usuario_id: testIds.usuario, status: "DOADO" }, take: 200 });
+  expect(count).not.toHaveBeenCalled();
+  await expect(repository.listarPorUsuario(testIds.usuario, { limit: 10, page: 2, status: "DOADO" })).resolves.toMatchObject({
+    docs: [], totalDocs: 37, page: 2, limit: 10, hasPrevPage: true, hasNextPage: true,
+  });
+  expect(findMany.mock.calls[1][0]).toMatchObject({ where: { usuario_id: testIds.usuario, status: "DOADO" }, take: 10, skip: 10 });
+});
+
 describe("ItemDoacaoRepository - upload sob lock", () => {
   function uploadRepository(record) {
     const repository = new ItemDoacaoRepository();
