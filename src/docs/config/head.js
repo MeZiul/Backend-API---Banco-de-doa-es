@@ -16,6 +16,7 @@ import itemDoacaoSchemas from "../schemas/itemDoacaoSchema.js";
 import notificacaoPaths from "../paths/notificacao.js";
 import notificacaoSchema from "../schemas/notificacaoSchema.js";
 import perfilPaths from "../paths/perfil.js";
+import reportesPaths from "../paths/reportes.js";
 import perfilSchemas from "../schemas/perfilSchema.js";
 import categoriasPaths from "../paths/categoria.js";
 import categoriasSchemas from "../schemas/categoriaSchema.js";
@@ -41,8 +42,7 @@ const getServersInCorrectOrder = () => {
   return servers.length ? servers : [{ url: "/" }];
 };
 
-const getOpenApiOptions = () => ({
-  swaggerDefinition: {
+const getOpenApiDefinition = () => ({
     openapi: "3.0.0",
     info: {
       title: "API Banco de Doações DoaÍ",
@@ -179,6 +179,10 @@ com integrações existentes.
       },
 
       {
+        name: "Reportes",
+        description: "Relatos de problema enviados pela Central de Ajuda e acompanhados no painel administrativo.",
+      },
+      {
         name: "Denúncias",
         description:
           "Rotas para criação, consulta, atualização e remoção de denúncias.",
@@ -195,6 +199,7 @@ com integrações existentes.
       ...denunciasPaths,
       ...administracaoPaths,
       ...perfilPaths,
+      ...reportesPaths,
     },
     components: {
       securitySchemes: {
@@ -225,8 +230,6 @@ com integrações existentes.
         bearerAuth: [],
       },
     ],
-  },
-  apis: [], // Os módulos src/docs/paths são a fonte única do contrato HTTP.
 });
 
-export default getOpenApiOptions;
+export default getOpenApiDefinition;

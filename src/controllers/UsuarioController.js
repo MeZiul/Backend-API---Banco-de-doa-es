@@ -1,11 +1,13 @@
-import { usuarioService } from "../containers/services.index.js";
+import { administracaoService, usuarioService } from "../containers/services.index.js";
 import {
   UsuarioSchema,
   UsuarioUpdateSchema,
+  UsuarioSuspenderSchema,
   UsuarioExcluirSchema,
   UsuarioIdSchema,
   UsuarioQuerySchema,
 } from "../utils/validators/schemas/zod/UsuarioSchema.js";
+import { itensDoUsuarioQuerySchema } from "../utils/validators/schemas/zod/querys/ItemDoacaoQuerySchema.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
 
 class UsuarioController {
@@ -96,7 +98,8 @@ class UsuarioController {
   listarItens = async (req, res, next) => {
     try {
       UsuarioIdSchema.parse(req.params.id);
-      const data = await usuarioService.listarItens(req.params.id);
+      const filtros = itensDoUsuarioQuerySchema.parse(req.query ?? {});
+      const data = await usuarioService.listarItens(req.params.id, filtros);
       return CommonResponse.success(res, data);
     } catch (e) {
       next(e);
@@ -116,10 +119,10 @@ class UsuarioController {
   suspender = async (req, res, next) => {
     try {
       UsuarioIdSchema.parse(req.params.id);
-      const { motivo, suspensao_ate } = req.body;
-      const data = await usuarioService.suspender(
+      const { motivo, suspensao_ate } = UsuarioSuspenderSchema.parse(req.body);
+      const data = await administracaoService.bloquearUsuario(
         req.params.id,
-        { motivo, suspensao_ate },
+        { justificativa: motivo, suspensao_ate: new Date(suspensao_ate) },
         req.user,
       );
       return CommonResponse.success(res, data);
@@ -131,7 +134,7 @@ class UsuarioController {
   reativar = async (req, res, next) => {
     try {
       UsuarioIdSchema.parse(req.params.id);
-      const data = await usuarioService.reativar(req.params.id, req.user);
+      const data = await administracaoService.desbloquearUsuario(req.params.id, {}, req.user);
       return CommonResponse.success(res, data);
     } catch (e) {
       next(e);

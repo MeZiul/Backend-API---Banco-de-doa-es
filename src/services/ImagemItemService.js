@@ -4,15 +4,18 @@ import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { lerConfiguracaoS3 } from "../config/storage.js";
+import { removerObjetoOuRegistrar } from "./RemocaoObjetoService.js";
 import { itemUploadsDir } from "../config/uploads.js";
 import { canonicalItemImage } from "../utils/itemImage.js";
 import logger from "../utils/logger.js";
 
 export class ImagemItemService {
-    constructor(repository, directory = itemUploadsDir, s3 = null) {
+    constructor(repository, directory = itemUploadsDir, s3 = null, filaRemocoes) {
         this.repository = repository;
         this.directory = directory;
         this.s3 = s3;
+        this.filaRemocoes = filaRemocoes;
         this._s3Client = null;
     }
 
@@ -24,26 +27,10 @@ export class ImagemItemService {
                 publicUrl: this.s3.publicUrl.replace(/\/+$/, ""),
             };
         }
-        const bucket = process.env.S3_BUCKET?.trim();
-        if (!bucket) return null;
-        const publicUrl = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "");
-        if (!publicUrl) throw new Error("S3_PUBLIC_URL não configurado.");
-
-        if (!this._s3Client) {
-            const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
-            const region = process.env.S3_REGION?.trim() || "garage";
-            const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
-            const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
-
-            this._s3Client = new S3Client({
-                region,
-                endpoint,
-                forcePathStyle: true,
-                ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
-            });
-        }
-
-        return { client: this._s3Client, bucket, publicUrl };
+        const config = lerConfiguracaoS3();
+        if (!config) return null;
+        this._s3Client ??= new S3Client(config.cliente);
+        return { client: this._s3Client, bucket: config.bucket, publicUrl: config.publicUrl };
     }
 
     async adicionarFotos(idItem, arquivos, usuarioAutenticadoId) {
@@ -156,17 +143,9 @@ export class ImagemItemService {
         // Preserve the physical file if database removal fails.
         const atualizado = await this.repository.atualizar(idItem, { $pull: { fotos: { _id: foto._id ?? foto.id } } });
         if (!atualizado) throw new CustomError({ statusCode: 404, customMessage: "Item não encontrado." });
-        if (isS3) {
-            const key = `itens/${filename}`;
-            await s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: key })).catch(deleteError => {
-                logger.warn("Falha ao remover objeto S3 após exclusão da foto no banco.", {
-                    key,
-                    error: deleteError?.message ?? String(deleteError),
-                });
-            });
-        } else {
-            await fs.unlink(path.join(this.directory, filename)).catch(error => { if (error.code !== "ENOENT") throw error; });
-        }
+        await removerObjetoOuRegistrar(`itens/${filename}`, {
+            s3: isS3 ? s3 : null, diretorio: this.directory,
+        }, this.filaRemocoes);
         return atualizado;
     }
 }

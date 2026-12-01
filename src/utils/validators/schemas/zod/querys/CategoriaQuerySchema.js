@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import { isEntityId } from "../ObjectIdSchema.js";
 
 export const CategoriaIdSchema = z.string().refine(

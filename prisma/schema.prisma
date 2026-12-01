@@ -6,6 +6,23 @@ datasource db {
   provider = "postgresql"
 }
 
+enum CategoriaReporte {
+  ERRO_TELA
+  LENTIDAO
+  LOGIN_CONTA
+  ANUNCIO
+  NOTIFICACAO
+  SUGESTAO
+  OUTRO
+}
+
+enum StatusReporte {
+  NOVO
+  EM_ANALISE
+  RESOLVIDO
+  DESCARTADO
+}
+
 enum PerfilUsuario {
   USUARIO
   ADMINISTRADOR
@@ -71,6 +88,7 @@ enum TipoAcaoAdministracao {
   INATIVACAO_USUARIO
   CANCELAMENTO_ITEM
   RESOLUCAO_DENUNCIA
+  ALTERACAO_ACESSO_USUARIO
 }
 
 enum TipoAlvoAdministracao {
@@ -134,6 +152,7 @@ model Usuario {
   administracoes_realizadas Administracao[] @relation("Administrador")
   administracoes_como_alvo  Administracao[] @relation("AdministracaoAlvoUsuario")
   accounts                  Account[]
+  reportes_problema         ReporteProblema[]
   sessions                  Session[]
 
   @@index([email, cpf])
@@ -239,6 +258,7 @@ model ItemDoacao {
   @@index([uf])
   @@index([status, data_cadastro(sort: Desc)])
   @@index([status, visualizacoes(sort: Desc)])
+  @@index([status, total_interesses(sort: Desc)])
 }
 
 model FotoItemDoacao {
@@ -373,4 +393,40 @@ model Notificacao {
 
   @@index([usuario_id, data_criacao(sort: Desc)])
   @@index([usuario_id, lida])
+}
+
+// Problemas relatados pela Central de Ajuda; o painel do administrador acompanha o status.
+model ReporteProblema {
+  id               String           @id @default(uuid())
+  usuario_id       String?
+  categoria        CategoriaReporte
+  pagina           String?          @db.VarChar(300)
+  descricao        String           @db.VarChar(2000)
+  passos           String?          @db.VarChar(2000)
+  email_contato    String?          @db.VarChar(254)
+  navegador        String?          @db.VarChar(500)
+  status           StatusReporte    @default(NOVO)
+  nota_admin       String?          @db.VarChar(1000)
+  data_criacao     DateTime         @default(now())
+  data_atualizacao DateTime         @updatedAt
+  usuario          Usuario?         @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+
+  @@index([status, data_criacao(sort: Desc)])
+  @@index([categoria])
+}
+
+enum StorageObjeto {
+  S3
+  LOCAL
+}
+
+model ObjetoPendenteRemocao {
+  id        String        @id @default(uuid())
+  chave     String
+  storage   StorageObjeto
+  bucket    String        @default("")
+  tentativas Int          @default(0)
+  criado_em DateTime      @default(now())
+
+  @@unique([storage, bucket, chave])
 }

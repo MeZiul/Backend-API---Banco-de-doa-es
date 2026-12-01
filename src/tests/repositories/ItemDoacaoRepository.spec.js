@@ -17,6 +17,21 @@ function makeTransactionRepository(record) {
   };
 }
 
+test("leitura de detalhes incrementa visualizações por SQL parametrizado sem escrever data_atualizacao", async () => {
+  const repository = new ItemDoacaoRepository();
+  const data_atualizacao = new Date("2026-12-01T13:00:00Z");
+  const findUnique = jest.fn().mockResolvedValueOnce({ id: "i1", visualizacoes: 4, data_atualizacao }).mockResolvedValueOnce(null);
+  let concluir;
+  const $executeRaw = jest.fn(() => new Promise((resolve) => { concluir = resolve; }));
+  attachClient(repository, { itemDoacao: { findUnique }, $executeRaw });
+
+  await expect(repository.buscarDetalhes("i1")).resolves.toMatchObject({ visualizacoes: 5, data_atualizacao });
+  expect($executeRaw).toHaveBeenCalledWith(expect.arrayContaining(['UPDATE "ItemDoacao" SET visualizacoes = visualizacoes + 1 WHERE id = ']), "i1");
+  concluir(1);
+  await expect(repository.buscarDetalhes("ausente")).resolves.toBeNull();
+  expect($executeRaw).toHaveBeenCalledTimes(1);
+});
+
 describe("ItemDoacaoRepository - consistência de interesse", () => {
   test("condiciona edição com fotos ao snapshot e grava relações na mesma operação", async () => {
     const repository = new ItemDoacaoRepository();
@@ -122,6 +137,21 @@ describe("ItemDoacaoRepository - consistência de interesse", () => {
   });
 });
 
+test("lista até 200 itens no legado e pagina somente quando solicitado", async () => {
+  const repository = new ItemDoacaoRepository();
+  const findMany = jest.fn().mockResolvedValue([]);
+  const count = jest.fn().mockResolvedValue(37);
+  attachClient(repository, { itemDoacao: { findMany, count } });
+
+  await expect(repository.listarPorUsuario(testIds.usuario, { status: "DOADO" })).resolves.toEqual([]);
+  expect(findMany.mock.calls[0][0]).toMatchObject({ where: { usuario_id: testIds.usuario, status: "DOADO" }, take: 200 });
+  expect(count).not.toHaveBeenCalled();
+  await expect(repository.listarPorUsuario(testIds.usuario, { limit: 10, page: 2, status: "DOADO" })).resolves.toMatchObject({
+    docs: [], totalDocs: 37, page: 2, limit: 10, hasPrevPage: true, hasNextPage: true,
+  });
+  expect(findMany.mock.calls[1][0]).toMatchObject({ where: { usuario_id: testIds.usuario, status: "DOADO" }, take: 10, skip: 10 });
+});
+
 describe("ItemDoacaoRepository - upload sob lock", () => {
   function uploadRepository(record) {
     const repository = new ItemDoacaoRepository();
@@ -148,5 +178,17 @@ describe("ItemDoacaoRepository - upload sob lock", () => {
     await repository.adicionarFotos("item", [{ url: "/uploads/itens/a.png", ordem: 1 }], "owner");
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.itemDoacao.findUnique.mock.invocationCallOrder[0]);
     expect(tx.fotoItemDoacao.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ ordem: 5 })] });
+  });
+});
+
+test("cancelamento da conta só atinge anúncios disponíveis", async () => {
+  const repository = new ItemDoacaoRepository();
+  const updateManyAndReturn = jest.fn().mockResolvedValue([{ id: "item-1", titulo: "Livro" }]);
+  Object.defineProperty(repository, "client", { value: { itemDoacao: { updateManyAndReturn } } });
+  await expect(repository.cancelarItensDisponiveisPorUsuario("u1")).resolves.toEqual([{ id: "item-1", titulo: "Livro" }]);
+  expect(updateManyAndReturn).toHaveBeenCalledWith({
+    where: { usuario_id: "u1", status: "DISPONIVEL" },
+    data: { status: "CANCELADO" },
+    select: { id: true, titulo: true },
   });
 });

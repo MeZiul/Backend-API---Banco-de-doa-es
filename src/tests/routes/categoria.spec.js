@@ -89,15 +89,17 @@ describe("Rotas de Categoria", () => {
         .set("Authorization", adminAuth());
 
       expect(res.statusCode).toBe(200);
-      expect(mockCategoriaService.listar.mock.calls[0][1]).toBeTruthy();
+      expect(mockCategoriaService.listar.mock.calls[0][1]).toBe(true);
+      expect(res.headers["cache-control"]).toBeUndefined();
     });
 
     test("a rota publica continua sem usuario", async () => {
       mockCategoriaService.listar.mockResolvedValue({ docs: [], totalDocs: 0 });
 
-      await request(app).get("/categorias");
+      const res = await request(app).get("/categorias");
 
-      expect(mockCategoriaService.listar.mock.calls[0][1]).toBeUndefined();
+      expect(mockCategoriaService.listar.mock.calls[0][1]).toBe(false);
+      expect(res.headers["cache-control"]).toBe("public, max-age=60");
     });
   });
 

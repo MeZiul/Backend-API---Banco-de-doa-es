@@ -1,3 +1,4 @@
+import logger from "../utils/logger.js";
 import BaseRepository from "./base/BaseRepository.js";
 import ItemDoacaoFilterBuilder from "./filters/ItemDoacaoFilterBuilder.js";
 import { CustomError } from "../utils/helpers/index.js";
@@ -160,9 +161,8 @@ class ItemDoacaoRepository extends BaseRepository {
 
   async buscarDetalhes(id) {
     try {
-      const record = await this.delegate.update({
+      const record = await this.delegate.findUnique({
         where: { id: String(id) },
-        data: { visualizacoes: { increment: 1 } },
         include: {
           ...DEFAULT_INCLUDE,
           categoria: { select: { id: true, nome: true, descricao: true } },
@@ -177,9 +177,12 @@ class ItemDoacaoRepository extends BaseRepository {
           },
         },
       });
-      return this.mapRecord(record);
+      if (!record) return null;
+
+      const incremento = this.client.$executeRaw`UPDATE "ItemDoacao" SET visualizacoes = visualizacoes + 1 WHERE id = ${String(id)}`;
+      void incremento.catch((error) => logger.warn("Falha ao incrementar visualizações do item.", { erro: error.message }));
+      return this.mapRecord({ ...record, visualizacoes: record.visualizacoes + 1 });
     } catch (error) {
-      if (error?.code === "P2025") return null;
       throw mapPrismaErrorToLegacy(error);
     }
   }
@@ -258,14 +261,19 @@ class ItemDoacaoRepository extends BaseRepository {
     return projectLegacy(this.mapRecord(record), "fotos usuario_id status");
   }
 
-  async listarPorUsuario(usuarioId) {
+  async listarPorUsuario(usuarioId, { page, limit, status } = {}) {
+    const where = { usuario_id: usuarioId, ...(status ? { status } : {}) };
+    const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true } } };
+    const sort = { data_cadastro: -1, id: 1 };
+    if (page !== undefined || limit !== undefined) {
+      return this.listarComPaginacao(where, { page: page ?? 1, limit: limit ?? 20, include, sort });
+    }
+
     const records = await this.delegate.findMany({
-      where: { usuario_id: usuarioId },
-      include: {
-        ...DEFAULT_INCLUDE,
-        categoria: { select: { id: true, nome: true } },
-      },
-      orderBy: { data_cadastro: "desc" },
+      where,
+      include,
+      orderBy: [{ data_cadastro: "desc" }, { id: "asc" }],
+      take: 200,
     });
     return records.map((record) => this.mapRecord(record));
   }
@@ -347,17 +355,12 @@ class ItemDoacaoRepository extends BaseRepository {
     }
   }
 
-  async cancelarItensPorUsuario(usuarioId) {
-    const result = await this.delegate.updateMany({
-      where: {
-        usuario_id: usuarioId,
-        status: {
-          in: ["DISPONIVEL", "RESERVADO", "AGUARDANDO_CONFIRMACAO"],
-        },
-      },
+  cancelarItensDisponiveisPorUsuario(usuarioId) {
+    return this.delegate.updateManyAndReturn({
+      where: { usuario_id: usuarioId, status: "DISPONIVEL" },
       data: { status: "CANCELADO" },
+      select: { id: true, titulo: true },
     });
-    return { matchedCount: result.count, modifiedCount: result.count };
   }
 
   incrementarInteressesSeDisponivel(itemId) {

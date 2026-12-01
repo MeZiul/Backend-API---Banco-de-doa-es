@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import { isEntityId } from "../ObjectIdSchema.js";
 
 const isValidDate = (value) => !value || !Number.isNaN(new Date(value).getTime());
@@ -36,3 +36,9 @@ export const itemDoacaoQuerySchema = z.object({
 });
 
 export const administracaoItemDoacaoQuerySchema = itemDoacaoQuerySchema.extend(periodoAdministrativo);
+
+export const itensDoUsuarioQuerySchema = z.object({
+    page: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
+    status: itemDoacaoQuerySchema.shape.status,
+});

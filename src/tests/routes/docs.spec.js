@@ -13,7 +13,7 @@ const walkRoutes = (stack) => stack.flatMap((layer) => {
   if (layer.route) return Object.keys(layer.route.methods).map((method) => `${method} ${layer.route.path.replace(/:([^/]+)/g, "{$1}")}`);
   return layer.handle?.stack ? walkRoutes(layer.handle.stack) : [];
 });
-const domainOperation = (value) => !/^(?:get \/(?:$|docs(?:\/|$|\.json$)|robots\.txt$)|\S+ \/api\/auth\/)/.test(value);
+const domainOperation = (value) => !/^(?:get \/(?:$|docs(?:\/|$|\.json$)|robots\.txt$|health$)|\S+ \/api\/auth\/)/.test(value);
 
 describe("Scalar local e contrato OpenAPI", () => {
   test("HTML usa nonce distinto por resposta, sem scripts remotos e com downloads acessíveis", async () => {
@@ -64,9 +64,9 @@ describe("Scalar local e contrato OpenAPI", () => {
     expect(res.headers["content-security-policy"]).not.toContain("nonce-");
     const spec = res.body;
     expect(spec.openapi).toBe("3.0.0");
-    expect(Object.keys(spec.paths)).toHaveLength(60);
+    expect(Object.keys(spec.paths)).toHaveLength(67);
     const documented = Object.entries(spec.paths).flatMap(([path, methods]) => Object.keys(methods).map(method => `${method} ${path}`));
-    expect(documented).toHaveLength(81);
+    expect(documented).toHaveLength(90);
     expect(documented).toContain("patch /perfil/completar-cadastro");
     const registered = walkRoutes(app.router.stack).filter(domainOperation);
     expect(documented.filter(domainOperation).sort()).toEqual([...new Set(registered)].sort());
@@ -76,7 +76,6 @@ describe("Scalar local e contrato OpenAPI", () => {
       "post /api/auth/reset-password",
       "post /api/auth/sign-in/email",
       "post /api/auth/sign-out",
-      "post /api/auth/sign-up/email",
     ]);
     const refs = [...JSON.stringify(spec).matchAll(/"\$ref":"#\/components\/schemas\/([^"]+)"/g)].map(match => match[1]);
     for (const name of refs) expect(spec.components.schemas[name]).toBeDefined();
@@ -86,6 +85,15 @@ describe("Scalar local e contrato OpenAPI", () => {
       }
     }
     expect(JSON.stringify(spec)).not.toContain("Admin@123");
+  });
+
+  test("conversão nativa do Zod preserva dados de entrada, datas de saída e a versão OpenAPI", async () => {
+    const { body: spec } = await request(app).get("/docs.json");
+    const schemas = spec.components.schemas;
+    expect(spec.openapi).toBe("3.0.0");
+    expect(schemas.UsuarioPost).toMatchObject({ additionalProperties: false, properties: { senha: { type: "string", minLength: 8 } } });
+    expect(schemas.UsuarioCompleto.properties.termos_aceitos_em).toEqual({ type: "string", format: "date-time", nullable: true });
+    expect(schemas.AdministracaoAcaoBody.properties.acao_tomada).toMatchObject({ type: "string" });
   });
 
   test("rotas públicas e schemas de escrita não publicam privilégio/contadores editáveis", async () => {
@@ -103,23 +111,21 @@ describe("Scalar local e contrato OpenAPI", () => {
 
   test("documenta contratos nativos Better Auth e valida exemplos OpenAPI", async () => {
     const { body: spec } = await request(app).get("/docs.json");
-    const signup = spec.paths["/api/auth/sign-up/email"].post;
+    expect(spec.paths).not.toHaveProperty("/api/auth/sign-up/email");
     const signin = spec.paths["/api/auth/sign-in/email"].post;
     const getSession = spec.paths["/api/auth/get-session"].get;
     const signout = spec.paths["/api/auth/sign-out"].post;
     const requestReset = spec.paths["/api/auth/request-password-reset"].post;
     const resetPassword = spec.paths["/api/auth/reset-password"].post;
-    const signupExample = signup.requestBody.content["application/json"].example;
     const resetExample = resetPassword.requestBody.content["application/json"].example;
 
-    for (const operation of [signup, signin, signout, requestReset, resetPassword]) {
+    for (const operation of [signin, signout, requestReset, resetPassword]) {
       expect(operation.parameters).toContainEqual(expect.objectContaining({
         name: "Origin",
         in: "header",
         required: true,
       }));
     }
-    expect(signup.security).toEqual([]);
     expect(signin.security).toEqual([]);
     expect(getSession.security).toEqual([{ bearerAuth: [] }, {}]);
     expect(signout.security).toEqual([{ bearerAuth: [] }]);
@@ -129,20 +135,16 @@ describe("Scalar local e contrato OpenAPI", () => {
     expect(signout.responses[200].headers).toHaveProperty("Set-Cookie");
     expect(resetPassword.parameters).toContainEqual(expect.objectContaining({ name: "token", in: "query", required: false }));
     expect(spec.components.schemas.NativeAuthResetPasswordRequest.required).toEqual(["newPassword"]);
-    expect(signup.responses[200].content["application/json"].schema.$ref).toBe("#/components/schemas/NativeAuthSignUpEmailResponse");
-    expect(spec.components.schemas.NativeAuthSignUpEmailRequest.additionalProperties).toBe(false);
     expect(spec.components.schemas.NativeAuthGetSessionResponse.nullable).toBe(true);
     expect(spec.components.schemas.NativeAuthErrorResponse.required).toEqual(["code", "message"]);
-    for (const operation of [signup, signin, signout, requestReset, resetPassword]) {
+    for (const operation of [signin, signout, requestReset, resetPassword]) {
       expect(operation.responses[403].content["application/json"].schema.$ref).toBe("#/components/schemas/NativeAuthErrorResponse");
     }
-    for (const operation of [signup, signin, requestReset, resetPassword]) {
+    for (const operation of [signin, requestReset, resetPassword]) {
       expect(operation.responses[429].content["application/json"].schema.$ref).toBe("#/components/schemas/NativeAuthRateLimitResponse");
     }
-    const signupPasswordPattern = new RegExp(spec.components.schemas.NativeAuthSignUpEmailRequest.properties.password.pattern);
     const resetPasswordPattern = new RegExp(spec.components.schemas.NativeAuthResetPasswordRequest.properties.newPassword.pattern);
-    expect(signupPasswordPattern.test(signupExample.password)).toBe(true);
-    expect(signupPasswordPattern.test("fraca123")).toBe(false);
+    expect(spec.components.schemas.NativeAuthResetPasswordRequest.properties.newPassword.maxLength).toBe(72);
     expect(resetPasswordPattern.test(resetExample.newPassword)).toBe(true);
     expect(resetPasswordPattern.test("fraca123")).toBe(false);
     expect(requestReset.requestBody.content["application/json"].example.email).toMatch(/@example\.invalid$/);

@@ -11,7 +11,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { ignorarLimite } from "./middlewares/rateLimiters.js";
 
-import DbConnect from './config/DbConnect.js';
+import { getPrisma } from './config/prisma.js';
 import { registerBetterAuthRoutes } from "./routes/betterAuthRoutes.js";
 import errorHandler from './utils/helpers/errorHandler.js';
 import logger from './utils/logger.js';
@@ -32,12 +32,6 @@ app.use((req, _res, next) => {
     next();
 });
 
-// Conexão com o banco de dados.
-DbConnect.conectar()
-    .then(() => logger.info('Conexão com o banco de dados estabelecida com sucesso.'))
-    // O DbConnect já registra o erro; aqui só encerra o processo.
-    .catch(() => process.exit(1));
-
 /* ───────────── Segurança ───────────── */
 app.use(helmet());
 
@@ -50,11 +44,23 @@ app.use(
     })
 );
 
+app.get('/health', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        await getPrisma().$queryRaw`SELECT 1`;
+        return res.status(200).json({ status: 'ok' });
+    } catch {
+        return res.status(503).json({ status: 'indisponivel' });
+    }
+});
+
 // Rate limit geral da API
+const limiteApi = Number(process.env.API_RATE_LIMIT);
+
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     // Por visitante: ~5 req/s sustentados, folga para uma turma inteira no mesmo NAT.
-    limit: 5000,
+    limit: Number.isSafeInteger(limiteApi) && limiteApi > 0 ? limiteApi : 5000,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     skip: ignorarLimite,
@@ -83,7 +89,7 @@ app.use(compression());
 // Avisa o dashboard em tempo real depois de cada escrita bem-sucedida (inclui o cadastro do Better Auth).
 app.use(metricasMudanca);
 
-// O handler do Better Auth deve receber o corpo bruto antes do parser JSON do Express.
+// As rotas do Better Auth aplicam seu próprio limite antes do parser JSON global.
 registerBetterAuthRoutes(app);
 
 app.use(express.json());
@@ -119,14 +125,4 @@ app.use((req, res) => {
 
 app.use(errorHandler);
 
-/* ───────────── 6. Eventos globais de erro não tratado ───────────── */
-process.on('unhandledRejection', (reason, promise) => {
-    logger.error('Unhandled Rejection at:', promise, 'reason:', reason);
-});
-
-process.on('uncaughtException', (error) => {
-    logger.error('Uncaught Exception thrown:', error);
-});
-
-/* ───────────── 7. Middleware central de erros ───────────── */
 export default app;

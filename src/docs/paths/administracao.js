@@ -14,7 +14,7 @@ Regras de negócio:
             security: [{ bearerAuth: [] }],
             parameters: [
                 { name: "administradorId", in: "query", schema: { type: "string" } },
-                { name: "tipoAcao", in: "query", schema: { type: "string", enum: ["BLOQUEIO_USUARIO", "DESBLOQUEIO_USUARIO", "INATIVACAO_USUARIO", "CANCELAMENTO_ITEM", "RESOLUCAO_DENUNCIA"] } },
+                { name: "tipoAcao", in: "query", schema: { type: "string", enum: ["BLOQUEIO_USUARIO", "DESBLOQUEIO_USUARIO", "INATIVACAO_USUARIO", "CANCELAMENTO_ITEM", "RESOLUCAO_DENUNCIA", "ALTERACAO_ACESSO_USUARIO"] } },
                 { name: "tipoAlvo", in: "query", schema: { type: "string", enum: ["USUARIO", "ITEM", "DENUNCIA"] } },
                 { name: "alvoId", in: "query", schema: { type: "string" } },
                 { name: "resultadoDenuncia", in: "query", schema: { type: "string", enum: ["PROCEDENTE", "IMPROCEDENTE"] } },

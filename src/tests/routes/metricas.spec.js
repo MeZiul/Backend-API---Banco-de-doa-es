@@ -11,17 +11,26 @@ const mockMetricasService = {
   calcular: jest.fn(),
   assinar: jest.fn(),
 };
-const mockUsuarioRepositoryBuscarPorId = jest.fn();
+const mockSessaoFindUnique = jest.fn();
+const mockBuscarUsuario = (id) => ({
+  _id: id, perfil: id === testIds.admin ? "ADMINISTRADOR" : "USUARIO", situacao: "ATIVO",
+});
 
 jest.mock("../../containers/services.index.js", () => ({ administracaoService: {} }));
-jest.mock("../../containers/services.metricas.container.js", () => ({ metricasService: mockMetricasService }));
+jest.mock("../../services/MetricasService.js", () => ({
+  __esModule: true,
+  default: jest.fn(() => mockMetricasService),
+}));
 jest.mock("../../repositories/UsuarioRepository.js", () => ({
   __esModule: true,
-  default: class MockUsuarioRepository {
-    buscarPorId(...args) {
-      return mockUsuarioRepositoryBuscarPorId(...args);
+  default: class {
+    buscarPorId(id) {
+      return mockBuscarUsuario(id);
     }
   },
+}));
+jest.mock("../../config/prisma.js", () => ({
+  getPrisma: () => ({ session: { findUnique: mockSessaoFindUnique } }),
 }));
 
 // Lê o stream de verdade: guarda o texto recebido e os eventos "metricas" já completos.
@@ -83,11 +92,9 @@ beforeEach(() => {
     aoMudar = callback;
     return cancelarAssinatura;
   });
-  mockUsuarioRepositoryBuscarPorId.mockReset().mockImplementation(async (id) => ({
-    _id: id,
-    perfil: id === testIds.admin ? "ADMINISTRADOR" : "USUARIO",
-    situacao: "ATIVO",
-  }));
+  mockSessaoFindUnique.mockReset().mockResolvedValue({
+    usuario: { perfil: "ADMINISTRADOR", situacao: "ATIVO" },
+  });
 });
 
 afterEach(async () => {
@@ -160,13 +167,38 @@ describe("GET /admin/metricas/stream", () => {
   test("encerra o stream quando a conta deixa de ser administradora", async () => {
     const leitor = await abrirComoAdmin();
     await esperarAte(() => eventos(leitor).length === 1);
-    mockUsuarioRepositoryBuscarPorId.mockResolvedValue({ _id: testIds.admin, perfil: "USUARIO", situacao: "ATIVO" });
+    mockSessaoFindUnique.mockResolvedValue({ usuario: { perfil: "USUARIO", situacao: "ATIVO" } });
 
     await aoMudar({ ...METRICAS, denuncias: 4 });
     await esperarAte(() => leitor.fechado);
 
     expect(eventos(leitor)).toHaveLength(1);
     expect(cancelarAssinatura).toHaveBeenCalled();
+  });
+
+  test("fecha sem emitir evento quando a sessão original é revogada", async () => {
+    const leitor = await abrirComoAdmin();
+    await esperarAte(() => eventos(leitor).length === 1);
+    mockSessaoFindUnique.mockResolvedValue(null);
+
+    await aoMudar({ ...METRICAS, denuncias: 4 });
+    await esperarAte(() => leitor.fechado);
+
+    expect(mockSessaoFindUnique).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { token: adminAuth().replace(/^Bearer /i, ""), userId: testIds.admin, expiresAt: { gt: expect.any(Date) } },
+    }));
+    expect(eventos(leitor)).toHaveLength(1);
+    expect(cancelarAssinatura).toHaveBeenCalled();
+  });
+
+  test("fecha sem emitir evento quando a consulta de sessão falha", async () => {
+    const leitor = await abrirComoAdmin();
+    await esperarAte(() => eventos(leitor).length === 1);
+    mockSessaoFindUnique.mockRejectedValue(new Error("consulta indisponível"));
+
+    await aoMudar({ ...METRICAS, denuncias: 4 });
+    await esperarAte(() => leitor.fechado);
+    expect(eventos(leitor)).toHaveLength(1);
   });
 
   test("fechar a conexão no navegador cancela a assinatura", async () => {
@@ -199,26 +231,35 @@ describe("GET /admin/metricas/stream", () => {
 });
 
 describe("Manutenção da conexão SSE", () => {
-  test("envia heartbeat e encerra após a duração máxima", async () => {
+  test.each([false, true])("encerra no heartbeat se a sessão expirar ou ao atingir a duração máxima (expira: %s)", async (expira) => {
     const { criarMetricasController } = await import("../../controllers/MetricasController.js");
+    let expiraEm = Infinity;
+    mockSessaoFindUnique.mockImplementation(async ({ where }) =>
+      !expira || where.expiresAt.gt.getTime() < expiraEm
+        ? { usuario: { perfil: "ADMINISTRADOR", situacao: "ATIVO" } }
+        : null,
+    );
     const controller = criarMetricasController({
       metricasService: { calcular: jest.fn().mockResolvedValue(METRICAS), assinar: jest.fn(() => jest.fn()) },
-      usuarioRepository: { buscarPorId: jest.fn() },
       heartbeatMs: 20,
-      duracaoMaximaMs: 120,
+      duracaoMaximaMs: 250,
     });
     const appCurto = express();
     appCurto.get("/stream", (req, _res, next) => {
       req.user = { id: testIds.admin };
+      req.auth = { session: { token: "sessao-original" } };
       next();
     }, controller.stream);
     const servidorCurto = appCurto.listen(0, "127.0.0.1");
     await new Promise((resolver) => servidorCurto.once("listening", resolver));
 
     const leitor = await abrirStream(servidorCurto, "/stream");
+    await esperarAte(() => leitor.texto.includes(": ping\n\n"));
+    if (expira) expiraEm = Date.now();
     await esperarAte(() => leitor.fechado);
 
     expect(leitor.texto).toContain(": ping\n\n");
+    if (expira) await expect(mockSessaoFindUnique.mock.results.at(-1).value).resolves.toBeNull();
     expect(eventos(leitor)).toHaveLength(1);
     await new Promise((resolver) => servidorCurto.close(resolver));
   });

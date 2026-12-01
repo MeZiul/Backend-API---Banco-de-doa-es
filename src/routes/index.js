@@ -2,9 +2,8 @@
 
 // BIBLIOTECAS
 import express from "express";
-import swaggerJsDoc from "swagger-jsdoc";
 import { registerApiReference } from "../docs/scalar.js";
-import getOpenApiOptions from "../docs/config/head.js";
+import getOpenApiDefinition from "../docs/config/head.js";
 import dotenv from "dotenv";
 
 // MIDDLEWARES
@@ -21,6 +20,7 @@ import denuncia from "./denunciaRoutes.js";
 import administracao from "./administracaoRoutes.js";
 import notificacao from "./notificacaoRoutes.js";
 import perfil from "./perfilRoutes.js";
+import reporte from "./reporteRoutes.js";
 
 dotenv.config();
 
@@ -33,7 +33,7 @@ const routes = (app) => {
     res.redirect("/docs");
   });
 
-  const openApi = swaggerJsDoc(getOpenApiOptions());
+  const openApi = getOpenApiDefinition();
   registerApiReference(app, openApi);
 
   // ── Registro das rotas da API ──────────────────────
@@ -51,6 +51,7 @@ const routes = (app) => {
   app.use(administracao);
   app.use(notificacao);
   app.use(perfil);
+  app.use(reporte);
 };
 
 export default routes;

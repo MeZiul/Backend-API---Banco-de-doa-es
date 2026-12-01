@@ -1,12 +1,9 @@
 include:
   - component: $CI_SERVER_FQDN/fslab-group/modelo-ci-cd/docker@1
-  - component: $CI_SERVER_FQDN/fslab-group/modelo-ci-cd/ssh-deploy@1
 
 variables:
   IMAGEM_DOCKER_BACKEND: $_IMAGEM_DOCKER_BACKEND
   DOCKER_AUTH_CONFIG: $_DOCKER_AUTH_CONFIG
-  SSH_PRIVATE_KEY: $_SSH_PRIVATE_KEY
-  SSH_CONNECTION_URL: $_SSH_CONNECTION_URL
 
 stages:
   - test
@@ -31,11 +28,33 @@ build-docker-backend:
     BUILD_TAG: $IMAGEM_DOCKER_BACKEND
 
 deploy:
-  extends: .template-ssh-deploy
   stage: deploy
-  dependencies:
-    - build-docker-backend
+  image: alpine:3.23
+  needs: [build-docker-backend]
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
-  variables:
-    SSH_COMMAND: 'cd "$_SSH_DEPLOY_DIR" && docker compose pull && docker compose up -d'
+  before_script:
+    - apk add --no-cache openssh-client
+  script:
+    - |
+      : "${SSH_KNOWN_HOSTS:?Configure SSH_KNOWN_HOSTS}"
+      : "${_SSH_PRIVATE_KEY:?Configure _SSH_PRIVATE_KEY}"
+      : "${_SSH_CONNECTION_URL:?Configure _SSH_CONNECTION_URL}"
+      : "${_SSH_DEPLOY_DIR:?Configure _SSH_DEPLOY_DIR}"
+      umask 077
+      ssh_dir=$(mktemp -d)
+      if [ -f "$SSH_KNOWN_HOSTS" ]; then
+        cp "$SSH_KNOWN_HOSTS" "$ssh_dir/known_hosts"
+      else
+        printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+      fi
+      if [ -f "$_SSH_PRIVATE_KEY" ]; then
+        cp "$_SSH_PRIVATE_KEY" "$ssh_dir/deploy_key"
+      else
+        printf '%s\n' "$_SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/deploy_key"
+      fi
+      chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
+      printf '%s\n' "$_SSH_DEPLOY_DIR" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+        -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+        -o ConnectTimeout=10 -o IdentitiesOnly=yes -i "$ssh_dir/deploy_key" -- "$_SSH_CONNECTION_URL" \
+        'IFS= read -r deploy_dir && cd "$deploy_dir" && docker compose pull && docker compose up -d --wait --wait-timeout 120'

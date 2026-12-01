@@ -1,4 +1,4 @@
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import { UsuarioSchema, UsuarioUpdateSchema, UsuarioLoginSchema, UsuarioEsqueciSenhaSchema, UsuarioRedefinirSenhaSchema, UsuarioExcluirSchema, UsuarioSuspenderSchema, UsuarioResponseSchema } from "../../utils/validators/schemas/zod/UsuarioSchema.js";
 import { itemDoacaoSchema, ItemDoacaoResponseSchema } from "../../utils/validators/schemas/zod/ItemDoacaoSchema.js";
 import { CategoriaSchema, CategoriaUpdateSchema, CategoriaResponseSchema } from "../../utils/validators/schemas/zod/CategoriaSchema.js";
@@ -10,20 +10,30 @@ import { atualizarPerfilSchema, gerenciarPerfilSchema } from "../../utils/valida
 import { NotificacaoResponseSchema } from "../../utils/validators/schemas/zod/NotificacaoSchema.js";
 import { cancelarItemSchema } from "../../utils/validators/schemas/zod/CancelarItemSchema.js";
 
+function paraOpenApi(validator, io) {
+  return z.toJSONSchema(validator, {
+    target: "openapi-3.0",
+    io,
+    unrepresentable: ({ zodSchema }) => zodSchema instanceof z.ZodDate
+      ? { type: "string", format: "date-time" }
+      : "throw",
+  });
+}
+
 const input = (validator, description, strict = false, extra = {}) => ({
-  ...zodToJsonSchema(validator, { target: "openApi3", $refStrategy: "none", effectStrategy: "input" }),
+  ...paraOpenApi(validator, "input"),
   // Zod strip accepts unknown keys and discards them; strict rejects them.
   additionalProperties: !strict,
   description: `${description} ${strict ? "Campos desconhecidos são rejeitados." : "Campos desconhecidos são ignorados pelo validator; não concedem novos campos editáveis."}`,
   ...extra,
 });
 const response = (validator) => ({
-  ...zodToJsonSchema(validator, { target: "openApi3", $refStrategy: "none" }), readOnly: true,
+  ...paraOpenApi(validator, "output"), readOnly: true,
 });
 
 export default {
   UsuarioPost: input(UsuarioSchema, "Cadastro: CPF com dígitos verificadores e unicidade são também validados pelo serviço. A senha exige maiúscula, minúscula, número e especial @$!%*?&; limite de 128 caracteres no Better Auth.", true),
-  UsuarioPutPatch: input(UsuarioUpdateSchema, "Atualização pelo próprio usuário. CPF, perfil, situação e contadores não são editáveis por esta rota.", true),
+  UsuarioPutPatch: input(UsuarioUpdateSchema, "Atualização pelo próprio usuário. CPF, e-mail, senha, foto de perfil, papel, situação e contadores são protegidos nesta rota.", true),
   UsuarioExcluir: input(UsuarioExcluirSchema, "Senha atual do próprio usuário para confirmação da exclusão."),
   UsuarioSuspender: input(UsuarioSuspenderSchema, "Motivo e data de suspensão obrigatórios; acesso administrativo."),
   UsuarioCompleto: response(UsuarioResponseSchema),
@@ -47,7 +57,7 @@ export default {
   AdministracaoBloqueioBody: input(AdministracaoBloquearUsuarioSchema, "justificativa não vazia obrigatória para bloqueio; até 1000 caracteres; suspensao_ate ISO 8601 com timezone.", false, { required: ["justificativa"] }),
   AdministracaoAcaoBody: input(AdministracaoAcaoSchema, "Aliases de campos administrativos são normalizados; textos informados não podem ser vazios."),
   AdministracaoResolverDenunciaBody: input(AdministracaoResolverDenunciaSchema, "Resultado PROCEDENTE ou IMPROCEDENTE obrigatório; aliases resultado_denuncia, resultadoDenuncia, resultado e status aceitos."),
-  PerfilAtualizarRequisicao: input(atualizarPerfilSchema, "Somente próprio perfil; envie ao menos um campo. CPF, perfil, situação e contadores não são editáveis.", true, { minProperties: 1 }),
+  PerfilAtualizarRequisicao: input(atualizarPerfilSchema, "Somente o próprio perfil. O e-mail é aceito por compatibilidade quando corresponde ao endereço atual. Use as rotas de foto para alterar a imagem.", true, { minProperties: 1 }),
   PerfilGerenciarRequisicao: input(gerenciarPerfilSchema, "Somente administrador ativo; envie perfil ou situação. Middleware impede alterar o próprio perfil; administrador pode promover ou rebaixar outros."),
   NotificacaoDetalhes: response(NotificacaoResponseSchema),
 };

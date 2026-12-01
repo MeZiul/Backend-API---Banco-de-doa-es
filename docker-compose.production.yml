@@ -3,6 +3,29 @@ services:
     image: "${IMAGEM_DOCKER_BACKEND:?Defina IMAGEM_DOCKER_BACKEND para o deploy}"
     build: !reset null
     command: !reset null
+    environment:
+      DATABASE_URL: "${DATABASE_URL:?Defina DATABASE_URL para o deploy}"
+      APP_PORT: "${APP_PORT:-7340}"
+    ports: !override
+      - "${API_HOST_BIND:-127.0.0.1}:${API_HOST_PORT:-7340}:${APP_PORT:-7340}"
+    healthcheck:
+      test: ["CMD", "node", "-e", 'fetch("http://127.0.0.1:" + process.env.APP_PORT + "/health").then(res => process.exit(res.ok ? 0 : 1), () => process.exit(1))']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 4
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:?Defina POSTGRES_USER para o deploy}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD para o deploy}"
+      POSTGRES_DB: "${POSTGRES_DB:?Defina POSTGRES_DB para o deploy}"
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
 
   postgres-test:
     profiles:

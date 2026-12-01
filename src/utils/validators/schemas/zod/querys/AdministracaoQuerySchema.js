@@ -1,4 +1,5 @@
-import { z } from "zod-v3";
+import { z } from "zod";
+import { TIPOS_ACAO } from "../AdministracaoSchema.js";
 import { isEntityId } from "../ObjectIdSchema.js";
 
 const isValidEntityId = (value) => !value || isEntityId(value);
@@ -15,11 +16,11 @@ export const AdministracaoQuerySchema = z.object({
   administradorId: z.string().optional()
     .refine(isValidEntityId, { message: "administradorId inválido" }),
   tipo_acao: z.string().optional()
-    .refine((value) => !value || ["BLOQUEIO_USUARIO", "DESBLOQUEIO_USUARIO", "INATIVACAO_USUARIO", "CANCELAMENTO_ITEM", "RESOLUCAO_DENUNCIA"].includes(value), {
+    .refine((value) => !value || TIPOS_ACAO.includes(value), {
       message: "tipo_acao inválido",
     }),
   tipoAcao: z.string().optional()
-    .refine((value) => !value || ["BLOQUEIO_USUARIO", "DESBLOQUEIO_USUARIO", "INATIVACAO_USUARIO", "CANCELAMENTO_ITEM", "RESOLUCAO_DENUNCIA"].includes(value), {
+    .refine((value) => !value || TIPOS_ACAO.includes(value), {
       message: "tipoAcao inválido",
     }),
   tipo_alvo: z.string().optional()

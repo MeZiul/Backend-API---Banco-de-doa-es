@@ -17,7 +17,7 @@ class Logger {
         if (process.env.LOG_MAX_SIZE_GB !== undefined) {
             this.logMaxSizeGB = parseFloat(process.env.LOG_MAX_SIZE_GB);
         } else {
-            this.logMaxSizeGB = 50;
+            this.logMaxSizeGB = 1;
         }
 
         if (isNaN(this.logMaxSizeGB) || this.logMaxSizeGB <= 0) {
@@ -82,33 +82,48 @@ class Logger {
         });
     }
 
-    getTotalLogSize(directory) {
-        if (!fs.existsSync(directory)) return 0;
-        return fs.readdirSync(directory).reduce((totalSize, file) => {
-            const filePath = path.join(directory, file);
-            return totalSize + fs.statSync(filePath).size;
-        }, 0);
+    async listarArquivos(directory) {
+        let entradas;
+        try {
+            entradas = await fs.promises.readdir(directory, { withFileTypes: true });
+        } catch (error) {
+            if (error.code === "ENOENT") return [];
+            throw error;
+        }
+
+        const arquivos = [];
+        for (const entrada of entradas) {
+            if (!entrada.isFile()) continue;
+            const caminho = path.join(directory, entrada.name);
+            try {
+                const { size, mtimeMs } = await fs.promises.stat(caminho);
+                arquivos.push({ caminho, size, mtimeMs });
+            } catch (error) {
+                if (error.code !== "ENOENT") throw error;
+            }
+        }
+        return arquivos;
     }
 
-    ensureLogSizeLimit(directory, maxSizeInBytes) {
-        let totalSize = this.getTotalLogSize(directory);
+    async getTotalLogSize(directory) {
+        const arquivos = await this.listarArquivos(directory);
+        return arquivos.reduce((total, arquivo) => total + arquivo.size, 0);
+    }
 
-        if (totalSize > maxSizeInBytes) {
-            const files = fs.readdirSync(directory)
-                .map((file) => ({
-                    file,
-                    time: fs.statSync(path.join(directory, file)).mtime.getTime(),
-                }))
-                .sort((a, b) => a.time - b.time);
+    async ensureLogSizeLimit(directory, maxSizeInBytes) {
+        const arquivos = await this.listarArquivos(directory);
+        let total = arquivos.reduce((size, arquivo) => size + arquivo.size, 0);
+        if (total <= maxSizeInBytes) return;
 
-            for (const { file } of files) {
-                if (totalSize <= maxSizeInBytes) break;
-
-                const filePath = path.join(directory, file);
-                const stats = fs.statSync(filePath);
-                fs.unlinkSync(filePath);
-                totalSize -= stats.size;
+        arquivos.sort((a, b) => a.mtimeMs - b.mtimeMs);
+        for (const arquivo of arquivos) {
+            if (total <= maxSizeInBytes) break;
+            try {
+                await fs.promises.unlink(arquivo.caminho);
+            } catch (error) {
+                if (error.code !== "ENOENT") throw error;
             }
+            total -= arquivo.size;
         }
     }
 
@@ -129,7 +144,18 @@ class Logger {
 
     startLogSizeInterval() {
         if (this.logEnabled && process.env.NODE_ENV !== 'test') {
-            this.logIntervalId = setInterval(() => this.ensureLogSizeLimit(this.logDirectory, this.maxLogSize), 60 * 1000);
+            let verificando = false;
+            this.logIntervalId = setInterval(async () => {
+                if (verificando) return;
+                verificando = true;
+                try {
+                    await this.ensureLogSizeLimit(this.logDirectory, this.maxLogSize);
+                } catch (error) {
+                    this.logger.warn("Falha ao limitar tamanho dos logs.", { erro: error.message });
+                } finally {
+                    verificando = false;
+                }
+            }, 60 * 1000);
         }
     }
 }

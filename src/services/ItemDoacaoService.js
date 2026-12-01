@@ -1,16 +1,18 @@
 import { CustomError } from "../utils/helpers/index.js";
-import ItemDoacaoRepository from "../repositories/ItemDoacaoRepository.js";
+import { notificarInteressadosDoCancelamento } from "../utils/helpers/notificationHelper.js";
 
 class ItemDoacaoService {
   constructor(itemDoacaoRepository, categoriaRepository, interesseRepository, {
     usuarioRepository,
     transactionManager,
+    notificacaoService,
   } = {}) {
     this.repository = itemDoacaoRepository;
     this.categoriaRepository = categoriaRepository;
-    this.interesseRepository = interesseRepository; // Agora a variável existe!
+    this.interesseRepository = interesseRepository;
     this.usuarioRepository = usuarioRepository;
     this.transactionManager = transactionManager;
+    this.notificacaoService = notificacaoService;
   }
 
   async criar(dadosItem, usuarioAutenticado) {
@@ -35,6 +37,8 @@ class ItemDoacaoService {
           "Título, descrição, categoria e condição do item são obrigatórios.",
       });
     }
+
+    await this.validarCategoriaAtiva(dadosItem.categoria_id);
 
     const cidade = dadosItem.cidade || usuarioAutenticado.cidade;
     const uf = dadosItem.uf || usuarioAutenticado.uf;
@@ -94,11 +98,25 @@ class ItemDoacaoService {
       });
     }
 
+    if (dadosAtualizacao.categoria_id !== undefined) {
+      await this.validarCategoriaAtiva(dadosAtualizacao.categoria_id);
+    }
+
     delete dadosAtualizacao.status;
     delete dadosAtualizacao.usuario_id;
     delete dadosAtualizacao.interesse_aceito_id;
 
     return this.atualizarSnapshot(id, item, dadosAtualizacao);
+  }
+
+  async validarCategoriaAtiva(id) {
+    const categoria = await this.categoriaRepository.buscarPorId(id);
+    if (!categoria) {
+      throw new CustomError({ statusCode: 404, customMessage: "Categoria não encontrada." });
+    }
+    if (!categoria.ativo) {
+      throw new CustomError({ statusCode: 400, customMessage: "A categoria selecionada está inativa." });
+    }
   }
 
   async deletar(id, usuarioAutenticadoId) {
@@ -127,7 +145,7 @@ class ItemDoacaoService {
       });
     }
 
-    return this.atualizarSnapshot(id, item, { status: "CANCELADO" });
+    return this.cancelarItemValidado(id, item);
   }
 
   async confirmarEntrega(idItem, usuarioAutenticadoId) {
@@ -228,19 +246,20 @@ class ItemDoacaoService {
       });
     }
 
-    // Se o item já foi cancelado ou já foi doado, bloqueia
-    if (item.status === "CANCELADO" || item.status === "DOADO") {
+    return this.cancelarItemValidado(idItem, item, { motivo_cancelamento: motivo });
+  }
+
+  async cancelarItemValidado(id, item, dados = {}) {
+    if (["CANCELADO", "DOADO"].includes(item.status)) {
       throw new CustomError({
         statusCode: 400,
         customMessage: `Não é possível cancelar um item com status ${item.status}.`,
       });
     }
 
-    // Atualiza o status do item para CANCELADO e salva o motivo
-    return this.atualizarSnapshot(idItem, item, {
-      status: "CANCELADO",
-      motivo_cancelamento: motivo
-    });
+    const cancelado = await this.atualizarSnapshot(id, item, { status: "CANCELADO", ...dados });
+    await notificarInteressadosDoCancelamento(this.interesseRepository, this.notificacaoService, id, item.titulo);
+    return cancelado;
   }
 
   async atualizarSnapshot(id, item, dados) {

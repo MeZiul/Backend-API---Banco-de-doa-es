@@ -86,7 +86,7 @@ describe("AuthMiddleware com Better Auth", () => {
       },
     });
     const criar = jest.fn().mockImplementation(async (item) => ({ _id: "item-1", ...item }));
-    const service = new ItemDoacaoService({ criar });
+    const service = new ItemDoacaoService({ criar }, { buscarPorId: async () => ({ ativo: true }) });
     const { req, nextValue } = await executeMiddleware(middleware);
     const dados = itemDoacaoSchema.parse({
       titulo: "Livro", descricao: "Livro de programação para doação",

@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { createBetterAuthRequestGuard } from "./betterAuthRequestGuard.js";
+import { MAX_SENHA_BYTES, senhaDentroDoLimite } from "../utils/politicaSenha.js";
 import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
 import { createSessionStatusGuard } from "./sessionStatusGuard.js";
@@ -6,6 +8,7 @@ import { preencherIssuerDaConta } from "./accountIssuer.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins";
 import MailService from "../infra/MailService.js";
+import logger from "../utils/logger.js";
 import { getPrisma } from "./prisma.js";
 
 const SESSION_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60;
@@ -39,6 +42,11 @@ function getTrustedOrigins() {
 
   return [...new Set([getBaseUrl(), process.env.FRONTEND_URL, ...configured].filter(Boolean))];
 }
+function lerLimite(variavel, padrao) {
+  const valor = Number(process.env[variavel]);
+
+  return Number.isSafeInteger(valor) && valor > 0 ? valor : padrao;
+}
 
 const mailService = new MailService();
 
@@ -50,8 +58,6 @@ export const auth = betterAuth({
   trustedOrigins: getTrustedOrigins(),
   disabledPaths: [
     "/sign-up/email",
-    "/request-password-reset",
-    "/reset-password",
     "/change-password",
     "/change-email",
     "/update-user",
@@ -129,15 +135,17 @@ export const auth = betterAuth({
     enabled: true,
     autoSignIn: false,
     minPasswordLength: 8,
-    maxPasswordLength: 128,
+    maxPasswordLength: MAX_SENHA_BYTES,
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
     password: {
       hash: (password) => bcrypt.hash(password, 12),
-      verify: ({ hash, password }) => bcrypt.compare(password, hash),
+      verify: ({ hash, password }) => senhaDentroDoLimite(password) && bcrypt.compare(password, hash),
     },
-    sendResetPassword: async ({ user, token }) => {
-      await mailService.enviarLinkRecuperacao({ email: user.email, token });
+    sendResetPassword: ({ user, token }) => {
+      void mailService.enviarLinkRecuperacao({ email: user.email, token }).catch(() => {
+        logger.warn("Falha no envio do e-mail de recuperação de senha.");
+      });
     },
   },
   session: {
@@ -156,12 +164,13 @@ export const auth = betterAuth({
     window: 60,
     max: 600,
     customRules: {
-      "/sign-in/*": { window: 60, max: 30 },
+      "/sign-in/*": { window: 60, max: lerLimite("AUTH_SIGN_IN_RATE_LIMIT", 30) },
       "/sign-up/*": { window: 60, max: 30 },
       "/request-password-reset": { window: 60, max: 10 },
     },
   },
   plugins: [bearer()],
+  hooks: { before: createBetterAuthRequestGuard() },
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID,

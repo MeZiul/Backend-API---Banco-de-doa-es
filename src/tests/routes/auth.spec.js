@@ -122,3 +122,19 @@ describe("Testes das Rotas de Autenticação", () => {
     expect(mockAutenticacaoService.logout).toHaveBeenCalledWith(expect.any(Object));
   });
 });
+
+
+test("PUT /auth/redefinir-senha limita tentativas antes de chamar o serviço", async () => {
+  jest.replaceProperty(process, "env", { ...process.env, RATE_LIMIT_ATIVO: "true", RATE_LIMIT_IPS_LIVRES: "" });
+  const { default: authRoutes } = await import("../../routes/authRoutes.js");
+  const appDasRotas = createControllerTestApp({ registerRoutes: (app) => app.use(authRoutes) });
+  mockAutenticacaoService.redefinirSenha.mockResolvedValue({ message: "Senha redefinida." });
+
+  for (let i = 0; i < 40; i += 1) {
+    const res = await request(appDasRotas).put("/auth/redefinir-senha").send({ token: "token-teste", novaSenha: "Nova@123" });
+    expect(res.statusCode).toBe(200);
+  }
+  const bloqueada = await request(appDasRotas).put("/auth/redefinir-senha").send({ token: "token-teste", novaSenha: "Nova@123" });
+  expect(bloqueada.statusCode).toBe(429);
+  expect(mockAutenticacaoService.redefinirSenha).toHaveBeenCalledTimes(40);
+});

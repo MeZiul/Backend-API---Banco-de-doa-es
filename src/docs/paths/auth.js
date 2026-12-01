@@ -153,46 +153,6 @@ Regras de negócio:
             },
         },
     },
-    "/api/auth/sign-up/email": {
-        post: {
-            tags: ["Autenticação"],
-            summary: "Cadastro nativo com e-mail",
-            description: `Cria um usuário pelo endpoint usado pelo SDK Better Auth. O objeto é estrito: somente os campos descritos no schema são aceitos. CPF precisa ser válido e ainda não cadastrado; a senha segue a política DoaI.
-
-O cadastro está configurado com autoSignIn=false: a resposta contém token=null e não cria sessão. Envie Origin de trustedOrigins nas chamadas POST nativas em produção. Erros nativos usam {code,message} diretamente, sem o envelope legado {data,message,errors}.`,
-            security: [],
-            parameters: [nativeOriginParameter()],
-            requestBody: {
-                required: true,
-                content: {
-                    "application/json": {
-                        schema: { $ref: "#/components/schemas/NativeAuthSignUpEmailRequest" },
-                        example: {
-                            name: "Ana Exemplo",
-                            email: "ana.exemplo@example.invalid",
-                            password: "Exemplo@123",
-                            cpf: "52998224725",
-                            telefone: "(65) 90000-0000",
-                            cidade: "Cuiabá",
-                            uf: "MT",
-                            bio: "Perfil de demonstração.",
-                        },
-                    },
-                },
-            },
-            responses: {
-                200: {
-                    description: "Usuário criado; nenhum login automático ou sessão é criado.",
-                    content: { "application/json": { schema: { $ref: "#/components/schemas/NativeAuthSignUpEmailResponse" } } },
-                },
-                400: nativeAuthErrorResponse("Dados inválidos, CPF inválido ou senha fora da política. Body nativo {code,message} (com issues quando aplicável)."),
-                403: nativeAuthErrorResponse("Origin ausente/não confiável em chamada protegida por CSRF, ou acesso recusado."),
-                409: nativeAuthErrorResponse("CPF já cadastrado."),
-                429: nativeAuthRateLimitResponse("Limite de cadastros excedido."),
-                500: nativeAuthErrorResponse("Falha inesperada no Better Auth."),
-            },
-        },
-    },
     "/api/auth/sign-in/email": {
         post: {
             tags: ["Autenticação"],
