@@ -24,6 +24,69 @@ Regras de negócio:
                 498: commonResponses[498](),
                 500: commonResponses[500]()
             }
+        },
+        delete: {
+            tags: ["Notificações"],
+            summary: "Limpar a caixa de entrada",
+            description: `Apaga todas as notificações do usuário autenticado.
+
+Regras de negócio:
+- A rota exige autenticação válida.
+- Remove somente as notificações do 'usuario_id' do token e devolve a quantidade apagada.`,
+            security: [{ bearerAuth: [] }],
+            responses: {
+                200: commonResponses[200]("#/components/schemas/NotificacaoMensagemSucesso"),
+                401: commonResponses[401](),
+                498: commonResponses[498](),
+                500: commonResponses[500]()
+            }
+        }
+    },
+    "/notificacoes/apagar": {
+        post: {
+            tags: ["Notificações"],
+            summary: "Apagar notificações selecionadas",
+            description: `Apaga de 1 a 100 notificações escolhidas pelo usuário.
+
+Regras de negócio:
+- A rota exige autenticação válida.
+- O corpo deve ser { "ids": ["<uuid>", ...] }.
+- IDs que não pertencem ao usuário são ignorados; a resposta informa quantas foram apagadas.`,
+            security: [{ bearerAuth: [] }],
+            requestBody: {
+                required: true,
+                content: { "application/json": { schema: { type: "object", required: ["ids"], properties: { ids: { type: "array", minItems: 1, maxItems: 100, items: { type: "string", format: "uuid" } } } } } }
+            },
+            responses: {
+                200: commonResponses[200]("#/components/schemas/NotificacaoMensagemSucesso"),
+                400: commonResponses[400](),
+                401: commonResponses[401](),
+                498: commonResponses[498](),
+                500: commonResponses[500]()
+            }
+        }
+    },
+    "/notificacoes/{id}": {
+        delete: {
+            tags: ["Notificações"],
+            summary: "Apagar uma notificação",
+            description: `Apaga uma notificação do usuário autenticado.
+
+Regras de negócio:
+- A rota exige autenticação válida.
+- Retorna 404 se a notificação não existir ou não pertencer ao usuário.`,
+            security: [{ bearerAuth: [] }],
+            parameters: [
+                { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "ID da notificação" }
+            ],
+            responses: {
+                200: commonResponses[200]("#/components/schemas/NotificacaoMensagemSucesso"),
+                400: commonResponses[400](),
+                401: commonResponses[401](),
+                404: commonResponses[404](),
+                498: commonResponses[498](),
+                500: commonResponses[500]()
+            }
         }
     },
     "/notificacoes/contador": {

@@ -9,6 +9,7 @@ import compression from 'compression';
 import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
+import { ignorarLimite } from "./middlewares/rateLimiters.js";
 
 import DbConnect from './config/DbConnect.js';
 import { registerBetterAuthRoutes } from "./routes/betterAuthRoutes.js";
@@ -23,6 +24,13 @@ const app = express();
 
 // Deve ser configurado antes dos rate limiters para que req.ip represente o cliente.
 configureTrustProxy(app);
+
+// O Better Auth lê o IP deste cabeçalho, sempre regravado a partir de req.ip
+// (que só confia no X-Forwarded-For quando a conexão vem do front).
+app.use((req, _res, next) => {
+    req.headers["x-doai-ip"] = req.ip ?? "";
+    next();
+});
 
 // Conexão com o banco de dados.
 DbConnect.conectar()
@@ -51,6 +59,7 @@ const apiLimiter = rateLimit({
     limit: Number.isSafeInteger(limiteApi) && limiteApi > 0 ? limiteApi : 5000,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    skip: ignorarLimite,
     message: {
         message: "Muitas requisições. Tente novamente mais tarde."
     }
