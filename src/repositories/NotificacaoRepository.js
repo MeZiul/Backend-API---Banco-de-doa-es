@@ -63,6 +63,19 @@ class NotificacaoRepository extends BaseRepository {
     });
   }
 
+  // Sempre filtrado pelo dono: ids de outra pessoa são ignorados em silêncio.
+  async apagar(ids, usuarioId) {
+    const result = await this.delegate.deleteMany({
+      where: { id: { in: ids.map(String) }, usuario_id: usuarioId },
+    });
+    return { apagadas: result.count };
+  }
+
+  async apagarTodas(usuarioId) {
+    const result = await this.delegate.deleteMany({ where: { usuario_id: usuarioId } });
+    return { apagadas: result.count };
+  }
+
   async marcarTodasComoLidas(usuarioId) {
     const result = await this.delegate.updateMany({
       where: { usuario_id: usuarioId, lida: false },
