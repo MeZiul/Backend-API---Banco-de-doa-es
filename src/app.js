@@ -9,7 +9,7 @@ import compression from 'compression';
 import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
-import { ipLivre } from "./middlewares/rateLimiters.js";
+import { ignorarLimite } from "./middlewares/rateLimiters.js";
 
 import DbConnect from './config/DbConnect.js';
 import { registerBetterAuthRoutes } from "./routes/betterAuthRoutes.js";
@@ -49,7 +49,7 @@ const apiLimiter = rateLimit({
     limit: 300,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-    skip: (req) => ipLivre(req),
+    skip: ignorarLimite,
     message: {
         message: "Muitas requisições. Tente novamente mais tarde."
     }

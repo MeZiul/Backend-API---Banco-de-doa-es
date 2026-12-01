@@ -1,4 +1,4 @@
-import { ipLivre } from "../../middlewares/rateLimiters.js";
+import { ipLivre, limitesAtivos } from "../../middlewares/rateLimiters.js";
 
 describe("ipLivre", () => {
   it("isenta apenas os IPs da lista", () => {
@@ -15,5 +15,13 @@ describe("ipLivre", () => {
 
   it("não isenta requisição sem IP conhecido", () => {
     expect(ipLivre({}, "10.0.60.11")).toBe(false);
+  });
+});
+
+describe("limitesAtivos", () => {
+  it("fica desligado a menos que RATE_LIMIT_ATIVO seja true", () => {
+    expect(limitesAtivos(undefined)).toBe(false);
+    expect(limitesAtivos("false")).toBe(false);
+    expect(limitesAtivos("true")).toBe(true);
   });
 });
