@@ -84,7 +84,8 @@ services:
 
       # Seed Cypress
       ALLOW_CYPRESS_SEED: "true"
-      CYPRESS_USER_PASSWORD: "${CYPRESS_USER_PASSWORD:?Defina a senha de QA}"
+      CYPRESS_USER_PASSWORD: "${CYPRESS_USER_PASSWORD:-}"
+      CYPRESS_ADMIN_PASSWORD: "${CYPRESS_ADMIN_PASSWORD:-}"
 
       UPLOADS_DIR: /node-app/uploads
 
