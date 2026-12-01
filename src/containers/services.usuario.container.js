@@ -1,3 +1,4 @@
+import fotoPerfilService from "../services/FotoPerfilService.js";
 import UsuarioService from "../services/UsuarioService.js";
 import {
   usuarioRepository,
@@ -12,5 +13,6 @@ export const usuarioService = new UsuarioService({
   itemDoacaoRepository,
   avaliacaoRepository,
   autenticacaoService,
+  fotoPerfilService,
   transactionManager: prismaTransactionManager,
 });

@@ -2,7 +2,7 @@ import { desativacaoContaService, perfilService, usuarioService } from "../conta
 import FotoPerfilService from "../services/FotoPerfilService.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
 import { atualizarPerfilSchema, confirmarDesativacaoSchema, gerenciarPerfilSchema, solicitarCodigoDesativacaoSchema } from "../utils/validators/schemas/zod/GerenciarPerfilSchema.js";
-import { UsuarioCompletarCadastroSchema } from "../utils/validators/schemas/zod/UsuarioSchema.js";
+import { UsuarioCompletarCadastroSchema, UsuarioIdSchema } from "../utils/validators/schemas/zod/UsuarioSchema.js";
 class PerfilController {
 
     buscar = async (req, res, next) => {
@@ -85,44 +85,10 @@ class PerfilController {
     }
 
     gerenciarAcesso = async (req, res) => {
-        try {
-            const { id } = req.params;
-
-            const dadosValidados = gerenciarPerfilSchema.parse(req.body);
-
-            const usuarioAtualizado = await perfilService.alterarAcessoUsuario(id, dadosValidados);
-
-
-            return CommonResponse.success(res, usuarioAtualizado);
-
-        } catch (error) {
-            console.error("❌ ERRO REAL NO PERFIL:", error);
-            return this._handleError(res, error, "Erro ao atualizar controle de acesso.");
-        }
-    }
-
-    _handleError(res, error, defaultMessage) {
-        if (error.name === "ZodError") {
-            return CommonResponse.error(
-                res,
-                400,
-                'validationError',
-                null,
-                error.errors.map(e => ({ campo: e.path[0], mensagem: e.message })),
-                "Erro de validação nos dados enviados."
-            );
-        }
-        if (error.isOperational || error.statusCode) {
-            return CommonResponse.error(
-                res,
-                error.statusCode || 400,
-                error.errorType || 'perfilAcessoError',
-                null,
-                error.details || [],
-                error.customMessage || error.message
-            );
-        }
-        return CommonResponse.serverError(res, defaultMessage);
+        const id = UsuarioIdSchema.parse(req.params.id);
+        const dados = gerenciarPerfilSchema.parse(req.body);
+        const usuario = await perfilService.alterarAcessoUsuario(id, dados, req.user);
+        return CommonResponse.success(res, usuario);
     }
 }
 

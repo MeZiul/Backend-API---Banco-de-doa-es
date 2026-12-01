@@ -347,17 +347,12 @@ class ItemDoacaoRepository extends BaseRepository {
     }
   }
 
-  async cancelarItensPorUsuario(usuarioId) {
-    const result = await this.delegate.updateMany({
-      where: {
-        usuario_id: usuarioId,
-        status: {
-          in: ["DISPONIVEL", "RESERVADO", "AGUARDANDO_CONFIRMACAO"],
-        },
-      },
+  cancelarItensDisponiveisPorUsuario(usuarioId) {
+    return this.delegate.updateManyAndReturn({
+      where: { usuario_id: usuarioId, status: "DISPONIVEL" },
       data: { status: "CANCELADO" },
+      select: { id: true, titulo: true },
     });
-    return { matchedCount: result.count, modifiedCount: result.count };
   }
 
   incrementarInteressesSeDisponivel(itemId) {

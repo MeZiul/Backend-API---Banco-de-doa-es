@@ -20,13 +20,17 @@ function criarPrisma({ senha = null } = {}) {
     };
 }
 
-let agora, prisma, mail, desativar, service, codigoEnviado;
+let agora, prisma, mail, desativar, service, codigoEnviado, validarSemDoacoesEmAndamento;
 
 function montar({ senha = null, producao = false, envio = { ok: true, messageId: "m" } } = {}) {
     prisma = criarPrisma({ senha });
     mail = { enviaEmail: jest.fn(async ({ text }) => { codigoEnviado = text.match(/\b(\d{6})\b/)?.[1]; return envio; }) };
-    desativar = jest.fn(async () => ({ message: "Conta desativada com sucesso." }));
-    service = new DesativacaoContaService({ prisma: () => prisma, mail, desativar, agora: () => agora, producao: () => producao });
+    desativar = jest.fn(async (_id, consumirCodigo) => {
+        await consumirCodigo();
+        return { message: "Conta desativada com sucesso." };
+    });
+    validarSemDoacoesEmAndamento = jest.fn().mockResolvedValue(undefined);
+    service = new DesativacaoContaService({ prisma: () => prisma, mail, desativar, validarSemDoacoesEmAndamento, agora: () => agora, producao: () => producao });
 }
 
 beforeEach(() => {
@@ -51,7 +55,25 @@ describe("Desativação de conta com senha e código", () => {
         expect(mail.enviaEmail.mock.calls[0][0].html).toContain("Pessoa &#60;b&#62;");
 
         await service.confirmar("u1", { senha: "SenhaCerta1", codigo: codigoEnviado });
-        expect(desativar).toHaveBeenCalledWith("u1");
+        expect(desativar).toHaveBeenCalledWith("u1", expect.any(Function));
+        expect(prisma.verificacoes).toHaveLength(0);
+    });
+
+    test("não envia código se a conta possui doações em andamento", async () => {
+        montar();
+        validarSemDoacoesEmAndamento.mockRejectedValue({ statusCode: 400 });
+        await expect(service.solicitarCodigo("u1")).rejects.toMatchObject({ statusCode: 400 });
+        expect(prisma.verificacoes).toHaveLength(0);
+        expect(mail.enviaEmail).not.toHaveBeenCalled();
+    });
+
+    test("preserva o código se o domínio impedir a desativação após o envio", async () => {
+        montar();
+        await service.solicitarCodigo("u1");
+        desativar.mockRejectedValueOnce({ statusCode: 400 });
+        await expect(service.confirmar("u1", { codigo: codigoEnviado })).rejects.toMatchObject({ statusCode: 400 });
+        expect(prisma.verificacoes).toHaveLength(1);
+        await service.confirmar("u1", { codigo: codigoEnviado });
         expect(prisma.verificacoes).toHaveLength(0);
     });
 

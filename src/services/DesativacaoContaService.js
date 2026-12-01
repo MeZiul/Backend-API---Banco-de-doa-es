@@ -17,10 +17,11 @@ const escaparHtml = (texto) => String(texto).replace(/[&<>"']/g, (c) => `&#${c.c
 // enviado ao e-mail. O código fica só como hash na tabela Verification, vale 10 minutos,
 // é de uso único e trava após 5 tentativas erradas.
 export class DesativacaoContaService {
-    constructor({ prisma = getPrisma, mail = SendMail, desativar, agora = () => new Date(), producao = () => process.env.NODE_ENV === "production" } = {}) {
+    constructor({ prisma = getPrisma, mail = SendMail, desativar, validarSemDoacoesEmAndamento, agora = () => new Date(), producao = () => process.env.NODE_ENV === "production" } = {}) {
         this.prisma = prisma;
         this.mail = mail;
         this.desativar = desativar;
+        this.validarSemDoacoesEmAndamento = validarSemDoacoesEmAndamento;
         this.agora = agora;
         this.producao = producao;
     }
@@ -53,6 +54,7 @@ export class DesativacaoContaService {
         if (!usuario) throw erro(404, "Usuário não encontrado.");
         if (usuario.situacao === "INATIVO") throw erro(400, "A conta já está inativa.");
         if (!(await this._senhaConfere(usuarioId, senha))) throw erro(400, "Senha incorreta.");
+        await this.validarSemDoacoesEmAndamento(usuarioId);
 
         const identifier = this._identificador(usuarioId);
         const anterior = await prisma.verification.findFirst({ where: { identifier }, orderBy: { createdAt: "desc" } });
@@ -112,7 +114,6 @@ export class DesativacaoContaService {
             throw erro(400, "Senha ou código incorretos.");
         }
 
-        await prisma.verification.delete({ where: { id: registro.id } });
-        return this.desativar(usuarioId);
+        return this.desativar(usuarioId, () => this.prisma().verification.delete({ where: { id: registro.id } }));
     }
 }

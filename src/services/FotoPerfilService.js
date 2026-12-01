@@ -47,7 +47,7 @@ export class FotoPerfilService extends ImagemItemService {
             await desfazer().catch(() => {});
             throw error;
         }
-        await this._apagarArquivo(usuario.foto_perfil);
+        await this.apagarArquivo(usuario.foto_perfil);
         return atualizado;
     }
 
@@ -55,12 +55,12 @@ export class FotoPerfilService extends ImagemItemService {
         const usuario = await this.repository.buscarPorId(usuarioId);
         if (!usuario) throw new CustomError({ statusCode: 404, customMessage: "Usuário não encontrado." });
         const atualizado = await this.repository.atualizar(usuarioId, { foto_perfil: null });
-        await this._apagarArquivo(usuario.foto_perfil);
+        await this.apagarArquivo(usuario.foto_perfil);
         return atualizado;
     }
 
     // Só apaga arquivos que esta própria rota criou; URLs externas (ex.: foto do Google) ficam intactas.
-    async _apagarArquivo(url) {
+    async apagarArquivo(url) {
         if (!url) return;
         try {
             const s3 = this._getS3();

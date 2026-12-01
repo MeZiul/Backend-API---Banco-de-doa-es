@@ -5,7 +5,7 @@ class ItemDoacaoFilterBuilder {
         this.query = {};
     }
 
-    comStatus(status = "DISPONIVEL") {
+    comStatus(status) {
         if (status) {
             this.query.status = status;
         }

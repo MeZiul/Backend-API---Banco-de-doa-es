@@ -7,6 +7,7 @@ const TIPOS_ACAO = [
   "BLOQUEIO_USUARIO",
   "DESBLOQUEIO_USUARIO",
   "INATIVACAO_USUARIO",
+  "ALTERACAO_ACESSO_USUARIO",
   "CANCELAMENTO_ITEM",
   "RESOLUCAO_DENUNCIA",
 ];
@@ -102,6 +103,7 @@ const AdministracaoResponseSchema = z.object({
 }).strict();
 
 export {
+  TIPOS_ACAO,
   AdministracaoSchema,
   AdministracaoBloquearUsuarioSchema,
   AdministracaoAcaoSchema,

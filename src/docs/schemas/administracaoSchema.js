@@ -125,7 +125,7 @@ const administracaoSchemas = {
             administrador_id: { $ref: "#/components/schemas/AdministracaoUsuarioResumo" },
             tipo_acao: {
                 type: "string",
-                enum: ["BLOQUEIO_USUARIO", "DESBLOQUEIO_USUARIO", "INATIVACAO_USUARIO", "CANCELAMENTO_ITEM", "RESOLUCAO_DENUNCIA"],
+                enum: ["BLOQUEIO_USUARIO", "DESBLOQUEIO_USUARIO", "INATIVACAO_USUARIO", "CANCELAMENTO_ITEM", "RESOLUCAO_DENUNCIA", "ALTERACAO_ACESSO_USUARIO"],
             },
             tipo_alvo: { type: "string", enum: ["USUARIO", "ITEM", "DENUNCIA"] },
             alvo_id: {

@@ -150,3 +150,15 @@ describe("ItemDoacaoRepository - upload sob lock", () => {
     expect(tx.fotoItemDoacao.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ ordem: 5 })] });
   });
 });
+
+test("cancelamento da conta só atinge anúncios disponíveis", async () => {
+  const repository = new ItemDoacaoRepository();
+  const updateManyAndReturn = jest.fn().mockResolvedValue([{ id: "item-1", titulo: "Livro" }]);
+  Object.defineProperty(repository, "client", { value: { itemDoacao: { updateManyAndReturn } } });
+  await expect(repository.cancelarItensDisponiveisPorUsuario("u1")).resolves.toEqual([{ id: "item-1", titulo: "Livro" }]);
+  expect(updateManyAndReturn).toHaveBeenCalledWith({
+    where: { usuario_id: "u1", status: "DISPONIVEL" },
+    data: { status: "CANCELADO" },
+    select: { id: true, titulo: true },
+  });
+});

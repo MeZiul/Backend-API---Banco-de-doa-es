@@ -88,6 +88,7 @@ enum TipoAcaoAdministracao {
   INATIVACAO_USUARIO
   CANCELAMENTO_ITEM
   RESOLUCAO_DENUNCIA
+  ALTERACAO_ACESSO_USUARIO
 }
 
 enum TipoAlvoAdministracao {

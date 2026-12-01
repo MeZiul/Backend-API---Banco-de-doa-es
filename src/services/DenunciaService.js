@@ -38,6 +38,7 @@ class DenunciaService {
             filtros,
             page: Number(page),
             limit: Number(limit),
+            incluirEmails: true,
         });
     }
 

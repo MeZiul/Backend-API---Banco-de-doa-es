@@ -1,3 +1,4 @@
+import { REFERENCIAS_NOTIFICACAO, TIPOS_NOTIFICACAO } from "../../constants/notificacoes.js";
 import { getEntityId } from "./entityHelper.js";
 import logger from "../logger.js";
 
@@ -44,4 +45,24 @@ export async function notificar(notificacaoService, notificacoes) {
         logger.warn("Falha ao enviar notificações.", { erro: erro.message, quantidade: notificacoes.length });
         return [];
     }
+}
+
+export async function notificarInteressadosDoCancelamento(interesseRepository, notificacaoService, itemId, titulo) {
+    let interesses;
+    try {
+        interesses = await interesseRepository.listarAtivosPorItem(itemId);
+    } catch (erro) {
+        logger.warn("Falha ao listar interesses do item cancelado.", { erro: erro.message });
+        return;
+    }
+
+    const item = titulo ? ` "${titulo}"` : "";
+    await notificar(notificacaoService, interesses.map((interesse) => criarNotificacao({
+        usuarioId: interesse.usuario_interessado_id,
+        tipo: TIPOS_NOTIFICACAO.ITEM_CANCELADO,
+        titulo: "Item cancelado",
+        mensagem: `O item${item} foi cancelado pelo doador.`,
+        referenciaTipo: REFERENCIAS_NOTIFICACAO.ITEM,
+        referenciaId: itemId,
+    })));
 }

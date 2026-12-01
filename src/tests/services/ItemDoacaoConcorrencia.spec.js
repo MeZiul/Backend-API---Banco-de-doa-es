@@ -55,7 +55,7 @@ function setup(status, statusVencedor) {
   Object.defineProperty(repository, "client", {
     value: { itemDoacao: delegate, $transaction: (callback) => callback({ itemDoacao: delegate }) },
   });
-  const service = new ItemDoacaoService(repository, {}, {}, {
+  const service = new ItemDoacaoService(repository, {}, { listarAtivosPorItem: async () => [] }, {
     usuarioRepository: { atualizar: async () => ({ total_doacoes: ++totalDoacoes }) },
     transactionManager: { run: (operation) => operation() },
   });
