@@ -1,5 +1,4 @@
-import { metricasService as metricasServicePadrao } from "../containers/services.metricas.container.js";
-import UsuarioRepository from "../repositories/UsuarioRepository.js";
+import { buscarAdministradorComSessao, metricasService as metricasServicePadrao } from "../containers/services.metricas.container.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
 import { CustomError, isAdmin } from "../utils/helpers/index.js";
 import logger from "../utils/logger.js";
@@ -10,16 +9,17 @@ import logger from "../utils/logger.js";
  */
 export function criarMetricasController({
     metricasService = metricasServicePadrao,
-    usuarioRepository = new UsuarioRepository(),
+    buscarUsuarioDaSessao = buscarAdministradorComSessao,
     heartbeatMs = 25_000, // abaixo do timeout de 120 s do proxy TLS do front
     duracaoMaximaMs = 10 * 60_000, // força reconectar e autenticar de novo
     maxConexoesPorUsuario = 3,
 } = {}) {
     const conexoesPorUsuario = new Map();
 
-    async function continuaAdministrador(usuarioId) {
-        const usuario = await usuarioRepository.buscarPorId(usuarioId);
-        return Boolean(usuario) && usuario.situacao === "ATIVO" && isAdmin(usuario);
+    function liberarConexao(usuarioId) {
+        const restantes = conexoesPorUsuario.get(usuarioId) - 1;
+        if (restantes > 0) conexoesPorUsuario.set(usuarioId, restantes);
+        else conexoesPorUsuario.delete(usuarioId);
     }
 
     const snapshot = async (_req, res, next) => {
@@ -32,6 +32,7 @@ export function criarMetricasController({
 
     const stream = async (req, res, next) => {
         const usuarioId = String(req.user.id);
+        const sessionToken = req.auth?.session?.token;
         const abertas = conexoesPorUsuario.get(usuarioId) ?? 0;
         if (abertas >= maxConexoesPorUsuario) {
             return next(new CustomError({
@@ -40,14 +41,23 @@ export function criarMetricasController({
             }));
         }
 
-        let metricas;
-        try {
-            metricas = await metricasService.calcular();
-        } catch (erro) {
-            return next(erro);
+        async function continuaAdministrador() {
+            const usuario = await buscarUsuarioDaSessao(usuarioId, sessionToken);
+            return usuario?.situacao === "ATIVO" && isAdmin(usuario);
         }
 
         conexoesPorUsuario.set(usuarioId, abertas + 1);
+        let metricas;
+        try {
+            metricas = await metricasService.calcular();
+            if (!await continuaAdministrador()) {
+                throw new CustomError({ statusCode: 403, customMessage: "Acesso ao stream de métricas negado." });
+            }
+        } catch (erro) {
+            liberarConexao(usuarioId);
+            return next(erro);
+        }
+
         res.status(200).set({
             "Content-Type": "text/event-stream; charset=utf-8",
             // no-transform faz o compression() e proxies não segurarem os eventos em buffer.
@@ -73,23 +83,21 @@ export function criarMetricasController({
             clearInterval(heartbeat);
             clearTimeout(limite);
             cancelarAssinatura();
-            const restantes = (conexoesPorUsuario.get(usuarioId) ?? 1) - 1;
-            if (restantes > 0) conexoesPorUsuario.set(usuarioId, restantes);
-            else conexoesPorUsuario.delete(usuarioId);
+            liberarConexao(usuarioId);
             res.end();
         };
 
-        cancelarAssinatura = metricasService.assinar(async (novas) => {
+        const publicarSeAutorizado = async (publicar) => {
             if (encerrada) return;
-            // Quem perdeu a função administrativa ou foi suspenso para de receber dados.
-            const autorizado = await continuaAdministrador(usuarioId).catch((erro) => {
-                logger.warn("Falha ao conferir o acesso ao stream de métricas.", { erro: erro.message });
+            const autorizado = await continuaAdministrador().catch(() => {
+                logger.warn("Falha ao conferir o acesso ao stream de métricas.");
                 return false;
             });
             if (!autorizado) return encerrar();
-            enviar(novas);
-        });
-        heartbeat = setInterval(() => res.write(": ping\n\n"), heartbeatMs);
+            if (!encerrada) publicar();
+        };
+        cancelarAssinatura = metricasService.assinar((novas) => publicarSeAutorizado(() => enviar(novas)));
+        heartbeat = setInterval(() => publicarSeAutorizado(() => res.write(": ping\n\n")), heartbeatMs);
         limite = setTimeout(encerrar, duracaoMaximaMs);
         res.on("close", encerrar);
     };

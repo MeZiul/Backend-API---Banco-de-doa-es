@@ -76,28 +76,26 @@ describe("Rotas de Usuario", () => {
       expect(res.body.data.senha).toBeUndefined();
     });
 
-    test("retorna 400 se email duplicado — RN-USR-006", async () => {
-      mockUsuarioService.cadastrar.mockRejectedValue(
-        new CustomError({
-          statusCode: 400,
-          customMessage:
-            "E-mail já cadastrado. Faça login ou recupere sua senha.",
-        }),
-      );
+    test.each([
+      "E-mail já cadastrado. Faça login ou recupere sua senha.",
+      "CPF já cadastrado. Faça login ou recupere sua senha.",
+    ])("preserva a mensagem 409 de conflito: %s", async (mensagem) => {
+      mockUsuarioService.cadastrar.mockRejectedValue(new CustomError({
+        statusCode: 409,
+        customMessage: mensagem,
+      }));
 
       const res = await request(app).post("/usuario").send({
         nome: "Usuario",
         email: "existe@email.com",
-        cpf: "111.111.111-11",
+        cpf: "123.456.789-09",
         senha: "Teste@123",
-        cidade: "RO",
+        cidade: "Porto Velho",
         uf: "RO",
       });
 
-      expect(res.statusCode).toBe(400);
-      expect(res.body.message).toBe(
-        "E-mail já cadastrado. Faça login ou recupere sua senha.",
-      );
+      expect(res.statusCode).toBe(409);
+      expect(res.body.message).toBe(mensagem);
     });
 
     test("retorna 400 se campos obrigatorios ausentes", async () => {
@@ -106,6 +104,17 @@ describe("Rotas de Usuario", () => {
         .send({ email: "teste@email.com" });
       expect(res.statusCode).toBe(400);
     });
+  });
+
+  test("o limitador de cadastro retorna 429 antes do controller", async () => {
+    jest.replaceProperty(process, "env", { ...process.env, RATE_LIMIT_ATIVO: "true", RATE_LIMIT_IPS_LIVRES: "" });
+    let res;
+    for (let i = 0; i < 61; i += 1) {
+      res = await request(app).post("/usuario").send({});
+      if (res.statusCode === 429) break;
+    }
+    expect(res.statusCode).toBe(429);
+    expect(res.body.message).toBe("Muitas tentativas de cadastro. Tente novamente mais tarde.");
   });
 
   describe("GET /usuario — listar", () => {

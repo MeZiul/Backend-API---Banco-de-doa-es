@@ -2,7 +2,7 @@ import express from "express";
 import { asyncWrapper } from "../utils/helpers/index.js";
 import AutenticacaoController from "../controllers/AutenticacaoController.js";
 import AuthMiddleware, { SessionAuthMiddleware } from "../middlewares/AuthMiddleware.js";
-import { loginLimiter, forgotPasswordLimiter } from "../middlewares/rateLimiters.js";
+import { loginLimiter, forgotPasswordLimiter, passwordResetLimiter } from "../middlewares/rateLimiters.js";
 
 const router = express.Router();
 const AuthController = new AutenticacaoController();
@@ -12,7 +12,7 @@ router
 
   .post("/auth/esqueci-senha", forgotPasswordLimiter, asyncWrapper(AuthController.esqueciSenha))
 
-  .put("/auth/redefinir-senha", asyncWrapper(AuthController.redefinirSenha))
+  .put("/auth/redefinir-senha", passwordResetLimiter, asyncWrapper(AuthController.redefinirSenha))
 
   .post("/auth/logout", SessionAuthMiddleware, asyncWrapper(AuthController.logout))
 
