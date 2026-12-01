@@ -148,6 +148,11 @@ export const auth = betterAuth({
     useSecureCookies: process.env.NODE_ENV === "production",
     database: { generateId: "uuid" },
   },
+  // O limitador próprio do Better Auth junta todo mundo num balde só quando o login
+  // chega pelo servidor do front (sem IP do visitante); segue o mesmo interruptor dos demais.
+  rateLimit: {
+    enabled: process.env.RATE_LIMIT_ATIVO === "true",
+  },
   plugins: [bearer()],
   socialProviders: {
     google: {
