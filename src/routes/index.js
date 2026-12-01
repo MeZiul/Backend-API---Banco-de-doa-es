@@ -21,6 +21,7 @@ import denuncia from "./denunciaRoutes.js";
 import administracao from "./administracaoRoutes.js";
 import notificacao from "./notificacaoRoutes.js";
 import perfil from "./perfilRoutes.js";
+import reporte from "./reporteRoutes.js";
 
 dotenv.config();
 
@@ -51,6 +52,7 @@ const routes = (app) => {
   app.use(administracao);
   app.use(notificacao);
   app.use(perfil);
+  app.use(reporte);
 };
 
 export default routes;
