@@ -23,6 +23,7 @@ router.get("/notificacoes/contador",
 //Marca uma específica como lida
 router.patch(
     "/notificacoes/:id/ler",
+    validate(notificacaoIdSchema, "params"),
     asyncWrapper(NotificacaoController.marcarComoLida)
 
 );

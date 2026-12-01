@@ -4,134 +4,82 @@ import CommonResponse from "../utils/helpers/CommonResponse.js";
 
 class ItemDoacaoController {
   criar = async (req, res) => {
-    try {
-      const itemCriado = await itemDoacaoService.criar(req.body, req.user);
+    const itemCriado = await itemDoacaoService.criar(req.body, req.user);
 
-      return CommonResponse.created(res, itemCriado, "Item cadastrado com sucesso!");
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao cadastrar item.");
-    }
+    return CommonResponse.created(res, itemCriado, "Item cadastrado com sucesso!");
   };
 
   listar = async (req, res) => {
-    try {
-      const {
-        busca,
-        categoria_id,
-        cidade,
-        condicao_item,
-        uf,
-        page,
-        limit,
-        ordenacao
-      } = req.query;
-      const filtros = { busca, categoria_id, cidade, condicao_item, uf };
-      const resultado = await itemDoacaoService.listarDisponiveis({
-        filtros,
-        page,
-        limit,
-        ordenacao
-      });
+    const {
+      busca,
+      categoria_id,
+      cidade,
+      condicao_item,
+      uf,
+      page,
+      limit,
+      ordenacao
+    } = req.query;
+    const filtros = { busca, categoria_id, cidade, condicao_item, uf };
+    const resultado = await itemDoacaoService.listarDisponiveis({
+      filtros,
+      page,
+      limit,
+      ordenacao
+    });
 
-      return CommonResponse.success(res, resultado);
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao listar itens.");
-    }
+    return CommonResponse.success(res, resultado);
   };
 
   buscarPorId = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const item = await itemDoacaoService.buscarDetalhes(id);
+    const { id } = req.params;
+    const item = await itemDoacaoService.buscarDetalhes(id);
 
-      return CommonResponse.success(res, item);
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao buscar o item.");
-    }
+    return CommonResponse.success(res, item);
   };
 
   atualizar = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const itemAtualizado = await itemDoacaoService.atualizar(id, req.body, req.user.id);
+    const { id } = req.params;
+    const itemAtualizado = await itemDoacaoService.atualizar(id, req.body, req.user.id);
 
-      return CommonResponse.success(res, itemAtualizado, 200, "Item atualizado com sucesso!");
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao atualizar o item.");
-    }
+    return CommonResponse.success(res, itemAtualizado, 200, "Item atualizado com sucesso!");
   };
 
   deletar = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const itemCancelado = await itemDoacaoService.deletar(id, req.user.id);
+    const { id } = req.params;
+    const itemCancelado = await itemDoacaoService.deletar(id, req.user.id);
 
-      return CommonResponse.success(res, itemCancelado, 200, "Item cancelado com sucesso.");
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao excluir o item.");
-    }
+    return CommonResponse.success(res, itemCancelado, 200, "Item cancelado com sucesso.");
   };
   confirmarEntrega = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const item = await itemDoacaoService.confirmarEntrega(id, req.user.id);
+    const { id } = req.params;
+    const item = await itemDoacaoService.confirmarEntrega(id, req.user.id);
 
-      return CommonResponse.success(res, item);
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao confirmar entrega.");
-    }
+    return CommonResponse.success(res, item);
   };
 
   confirmarRecebimento = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const item = await itemDoacaoService.confirmarRecebimento(id, req.user.id);
+    const { id } = req.params;
+    const item = await itemDoacaoService.confirmarRecebimento(id, req.user.id);
 
-      return CommonResponse.success(res, item);
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao confirmar recebimento.");
-    }
+    return CommonResponse.success(res, item);
   };
 
   cancelarItem = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const { motivo } = req.body;
-      const itemCancelado = await itemDoacaoService.cancelarItem(id, motivo, req.user);
+    const { id } = req.params;
+    const { motivo } = req.body;
+    const itemCancelado = await itemDoacaoService.cancelarItem(id, motivo, req.user);
 
-      return CommonResponse.success(res, itemCancelado);
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao cancelar o item.");
-    }
+    return CommonResponse.success(res, itemCancelado);
   };
 
   listarInteresses = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const interessados = await itemDoacaoService.listarInteresses(id, req.user);
+    const { id } = req.params;
+    const interessados = await itemDoacaoService.listarInteresses(id, req.user);
 
-      return CommonResponse.success(res, interessados);
-    } catch (error) {
-      return this._handleError(res, error, "Erro interno ao listar interesses.");
-    }
+    return CommonResponse.success(res, interessados);
   };
 
-  _handleError(res, error, defaultServerMessage) {
-    if (error.isOperational || error.statusCode) {
-      return CommonResponse.error(
-        res,
-        error.statusCode || 400,
-        error.errorType || "businessLogicError",
-        error.field || null,
-        error.details || [],
-        error.customMessage || error.message,
-      );
-    }
-
-    console.error(`[CONTROLLER ERROR]: ${defaultServerMessage}`, error);
-
-    return CommonResponse.serverError(res, defaultServerMessage);
-  }
 }
 
 export default new ItemDoacaoController();

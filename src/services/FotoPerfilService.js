@@ -7,14 +7,15 @@ import { perfilUploadsDir } from "../config/uploads.js";
 import { canonicalItemImage } from "../utils/itemImage.js";
 import { CustomError } from "../utils/helpers/index.js";
 import logger from "../utils/logger.js";
+import { removerObjetoOuRegistrar } from "./RemocaoObjetoService.js";
 import { ImagemItemService } from "./ImagemItemService.js";
 
 const PREFIXO_LOCAL = "/uploads/perfil/";
 
 // Reaproveita a configuração de S3 e a validação de imagem dos itens; só muda o destino.
 export class FotoPerfilService extends ImagemItemService {
-    constructor(repository, directory = perfilUploadsDir, s3 = null) {
-        super(repository, directory, s3);
+    constructor(repository, directory = perfilUploadsDir, s3 = null, filaRemocoes) {
+        super(repository, directory, s3, filaRemocoes);
     }
 
     async definir(usuarioId, arquivo) {
@@ -44,7 +45,9 @@ export class FotoPerfilService extends ImagemItemService {
         try {
             atualizado = await this.repository.atualizar(usuarioId, { foto_perfil: url });
         } catch (error) {
-            await desfazer().catch(() => {});
+            await desfazer().catch((erro) => {
+                if (erro.code !== "ENOENT") logger.warn("Falha ao desfazer o upload da foto de perfil.");
+            });
             throw error;
         }
         await this.apagarArquivo(usuario.foto_perfil);
@@ -62,19 +65,16 @@ export class FotoPerfilService extends ImagemItemService {
     // Só apaga arquivos que esta própria rota criou; URLs externas (ex.: foto do Google) ficam intactas.
     async apagarArquivo(url) {
         if (!url) return;
-        try {
-            const s3 = this._getS3();
-            const prefixoS3 = s3 ? `${s3.publicUrl}/perfil/` : null;
-            if (prefixoS3 && url.startsWith(prefixoS3)) {
-                const nome = url.slice(prefixoS3.length);
-                if (path.basename(nome) === nome) await s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: `perfil/${nome}` }));
-            } else if (url.startsWith(PREFIXO_LOCAL)) {
-                const nome = url.slice(PREFIXO_LOCAL.length);
-                if (path.basename(nome) === nome) await fs.unlink(path.join(this.directory, nome));
-            }
-        } catch (error) {
-            if (error?.code !== "ENOENT") logger.warn("Falha ao apagar a foto de perfil anterior.", { error: error?.message ?? String(error) });
-        }
+        const s3 = this._getS3();
+        const prefixoS3 = s3 ? `${s3.publicUrl}/perfil/` : null;
+        const noS3 = prefixoS3 && url.startsWith(prefixoS3);
+        const prefixo = noS3 ? prefixoS3 : PREFIXO_LOCAL;
+        if (!url.startsWith(prefixo)) return;
+        const nome = url.slice(prefixo.length);
+        if (!nome || nome.includes("/") || nome.includes("\\") || [".", ".."].includes(nome)) return;
+        await removerObjetoOuRegistrar(`perfil/${nome}`, {
+            s3: noS3 ? s3 : null, diretorio: this.directory,
+        }, this.filaRemocoes);
     }
 }
 

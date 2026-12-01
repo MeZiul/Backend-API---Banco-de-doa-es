@@ -1,6 +1,6 @@
 import express from "express";
 import ReporteProblemaController from "../controllers/ReporteProblemaController.js";
-import AuthMiddleware from "../middlewares/AuthMiddleware.js";
+import AuthMiddleware, { SessionAuthMiddleware } from "../middlewares/AuthMiddleware.js";
 import authorize from "../middlewares/authorize.js";
 import EnsureCompleteRegistrationMiddleware from "../middlewares/EnsureCompleteRegistrationMiddleware.js";
 import { reporteLimiter } from "../middlewares/rateLimiters.js";
@@ -12,7 +12,10 @@ const router = express.Router();
 const adminOnly = [AuthMiddleware, EnsureCompleteRegistrationMiddleware, authorize("ADMINISTRADOR")];
 
 // Visitantes também podem relatar; com sessão, o relato fica ligado à conta.
-const autenticacaoOpcional = (req, res, next) => (req.headers.authorization ? AuthMiddleware(req, res, next) : next());
+const autenticacaoOpcional = (req, res, next) => {
+    if (!req.headers.authorization) return next();
+    return SessionAuthMiddleware(req, res, () => next());
+};
 
 router
     .post("/reportes", reporteLimiter, autenticacaoOpcional, validate(criarReporteSchema, "body"), asyncWrapper(ReporteProblemaController.criar))

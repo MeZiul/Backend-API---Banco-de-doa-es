@@ -26,7 +26,7 @@ const session = { session: { token: "session-token" }, user: { id: "usuario-1" }
 const endpoints = [
   ["get", "/notificacoes"],
   ["get", "/notificacoes/contador"],
-  ["patch", "/notificacoes/notificacao-1/ler"],
+  ["patch", "/notificacoes/3f1c2b8e-9a4d-4c3b-8e2f-1a2b3c4d5e6f/ler"],
   ["post", "/notificacoes/ler-tudo"],
 ];
 

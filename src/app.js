@@ -121,14 +121,4 @@ app.use((req, res) => {
 
 app.use(errorHandler);
 
-/* ───────────── 6. Eventos globais de erro não tratado ───────────── */
-process.on('unhandledRejection', (reason, promise) => {
-    logger.error('Unhandled Rejection at:', promise, 'reason:', reason);
-});
-
-process.on('uncaughtException', (error) => {
-    logger.error('Uncaught Exception thrown:', error);
-});
-
-/* ───────────── 7. Middleware central de erros ───────────── */
 export default app;

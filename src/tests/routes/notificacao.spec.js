@@ -58,6 +58,19 @@ describe("Rotas de Notificação (Repository mockado)", () => {
     expect(res.body.data).toEqual(payload);
   });
 
+  test("preserva valores padrão e rejeita limite fracionário e ID inválido", async () => {
+    NotificacaoRepository.listarDoUsuario.mockResolvedValue({ docs: [] });
+    const ok = await request(appUsuario).get("/notificacoes").set("Authorization", authorization);
+    expect(ok.status).toBe(200);
+    expect(NotificacaoRepository.listarDoUsuario).toHaveBeenCalledWith(usuario.id, { page: 1, limit: 20 });
+
+    const invalido = await request(appUsuario).get("/notificacoes?limit=1.25").set("Authorization", authorization);
+    expect(invalido.status).toBe(400);
+    const marcar = await request(appUsuario).patch("/notificacoes/invalida/ler").set("Authorization", authorization);
+    expect(marcar.status).toBe(400);
+    expect(NotificacaoRepository.marcarComoLida).not.toHaveBeenCalled();
+  });
+
   test("GET /notificacoes/contador retorna a quantidade não lida", async () => {
     NotificacaoRepository.contarNaoLidas.mockResolvedValue(2);
 
@@ -74,7 +87,7 @@ describe("Rotas de Notificação (Repository mockado)", () => {
     NotificacaoRepository.marcarComoLida.mockResolvedValue(payload);
 
     const res = await request(appUsuario)
-      .patch(`/notificacoes/${testIds.administracao}/ler`)
+      .patch("/notificacoes/3f1c2b8e-9a4d-4c3b-8e2f-1a2b3c4d5e6f/ler")
       .set("Authorization", authorization);
 
     expect(res.statusCode).toBe(200);

@@ -17,6 +17,21 @@ function makeTransactionRepository(record) {
   };
 }
 
+test("leitura de detalhes incrementa visualizações por SQL parametrizado sem escrever data_atualizacao", async () => {
+  const repository = new ItemDoacaoRepository();
+  const data_atualizacao = new Date("2026-12-01T13:00:00Z");
+  const findUnique = jest.fn().mockResolvedValueOnce({ id: "i1", visualizacoes: 4, data_atualizacao }).mockResolvedValueOnce(null);
+  let concluir;
+  const $executeRaw = jest.fn(() => new Promise((resolve) => { concluir = resolve; }));
+  attachClient(repository, { itemDoacao: { findUnique }, $executeRaw });
+
+  await expect(repository.buscarDetalhes("i1")).resolves.toMatchObject({ visualizacoes: 5, data_atualizacao });
+  expect($executeRaw).toHaveBeenCalledWith(expect.arrayContaining(['UPDATE "ItemDoacao" SET visualizacoes = visualizacoes + 1 WHERE id = ']), "i1");
+  concluir(1);
+  await expect(repository.buscarDetalhes("ausente")).resolves.toBeNull();
+  expect($executeRaw).toHaveBeenCalledTimes(1);
+});
+
 describe("ItemDoacaoRepository - consistência de interesse", () => {
   test("condiciona edição com fotos ao snapshot e grava relações na mesma operação", async () => {
     const repository = new ItemDoacaoRepository();

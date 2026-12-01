@@ -1,6 +1,5 @@
 import ReporteProblemaService from "../services/ReporteProblemaService.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
-import { reporteQuerySchema } from "../utils/validators/schemas/zod/ReporteSchema.js";
 
 class ReporteProblemaController {
     criar = async (req, res) => {
@@ -9,8 +8,7 @@ class ReporteProblemaController {
     }
 
     listar = async (req, res) => {
-        // No Express 5 req.query é recalculado a cada leitura: aplica os padrões do schema aqui.
-        return CommonResponse.success(res, await ReporteProblemaService.listar(reporteQuerySchema.parse(req.query)));
+        return CommonResponse.success(res, await ReporteProblemaService.listar(req.query));
     }
 
     atualizar = async (req, res) => {
