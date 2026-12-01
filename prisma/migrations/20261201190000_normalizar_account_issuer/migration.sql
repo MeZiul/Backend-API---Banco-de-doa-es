@@ -1,5 +1,3 @@
-BEGIN;
-
 LOCK TABLE "Account" IN SHARE ROW EXCLUSIVE MODE;
 
 DO $$
@@ -24,5 +22,3 @@ SET issuer = CASE issuer
     WHEN 'oauth:google' THEN 'https://accounts.google.com'
 END
 WHERE issuer IN ('oauth:credential', 'oauth:google');
-
-COMMIT;
