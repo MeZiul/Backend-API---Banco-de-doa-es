@@ -38,10 +38,19 @@ const perfilPaths = {
         delete: {
             tags: ["Perfil"],
             summary: "Desativar a própria conta",
-            description: "Altera a situação da conta para INATIVO e preserva o histórico.",
+            description: `Segunda etapa da desativação: altera a situação da conta para INATIVO, revoga as sessões e preserva o histórico.
+
+Regras de negócio:
+- Exige { "codigo" } de 6 dígitos recebido por e-mail (POST /perfil/desativacao/codigo) e, se a conta tiver senha, { "senha" }.
+- O código é de uso único, vale 10 minutos e é invalidado após 5 tentativas erradas (429).`,
             security: [{ bearerAuth: [] }],
+            requestBody: {
+                required: true,
+                content: { "application/json": { schema: { type: "object", required: ["codigo"], properties: { codigo: { type: "string", pattern: "^[0-9]{6}$" }, senha: { type: "string" } } } } }
+            },
             responses: {
                 204: { description: "Conta desativada com sucesso." },
+                429: { description: "Muitas tentativas; peça um novo código." },
                 400: commonResponses[400](),
                 401: commonResponses[401](),
                 498: commonResponses[498](),
@@ -84,6 +93,47 @@ Regras de negócio:
                 403: commonResponses[403](),
                 498: commonResponses[498](),
                 500: commonResponses[500]()
+            }
+        }
+    },
+    "/perfil/desativacao": {
+        get: {
+            tags: ["Perfil"],
+            summary: "Requisitos para desativar a conta",
+            description: `Informa se a confirmação de desativação exige a senha (contas com senha) ou só o código (contas apenas do Google).`,
+            security: [{ bearerAuth: [] }],
+            responses: {
+                200: commonResponses[200](),
+                401: commonResponses[401](),
+                498: commonResponses[498](),
+                500: commonResponses[500]()
+            }
+        }
+    },
+    "/perfil/desativacao/codigo": {
+        post: {
+            tags: ["Perfil"],
+            summary: "Enviar código de desativação por e-mail",
+            description: `Primeira etapa para desativar a conta.
+
+Regras de negócio:
+- Contas com senha precisam enviar { "senha" } correta.
+- Gera um código de 6 dígitos, guardado só como hash, válido por 10 minutos, e o envia ao e-mail da conta.
+- Um novo código só pode ser pedido após 1 minuto; pedir de novo invalida o anterior.
+- Responde 503 se o servidor não conseguir enviar o e-mail.`,
+            security: [{ bearerAuth: [] }],
+            requestBody: {
+                required: false,
+                content: { "application/json": { schema: { type: "object", properties: { senha: { type: "string" } } } } }
+            },
+            responses: {
+                200: commonResponses[200](),
+                400: commonResponses[400](),
+                401: commonResponses[401](),
+                429: { description: "Aguarde antes de pedir outro código." },
+                498: commonResponses[498](),
+                500: commonResponses[500](),
+                503: commonResponses[503]()
             }
         }
     },

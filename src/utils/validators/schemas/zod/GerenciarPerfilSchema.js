@@ -12,6 +12,15 @@ export const atualizarPerfilSchema = z.object({
     message: "Informe ao menos um campo para atualizar o perfil.",
 });
 
+export const solicitarCodigoDesativacaoSchema = z.object({
+    senha: z.string().max(128).optional(),
+}).strict();
+
+export const confirmarDesativacaoSchema = z.object({
+    senha: z.string().max(128).optional(),
+    codigo: z.string().regex(/^\d{6}$/, "Informe o código de 6 dígitos enviado por e-mail."),
+}).strict();
+
 export const gerenciarPerfilSchema = z.object({
     perfil: z.enum(['USUARIO', 'ADMINISTRADOR'], {
         errorMap: () => ({ message: "Perfil de acesso inválido. Use USUARIO ou ADMINISTRADOR." })

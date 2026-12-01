@@ -18,6 +18,8 @@ router
     .post("/perfil/foto", ...activeUserOnly, uploadFotos.single("foto"), asyncWrapper(PerfilController.enviarFoto))
     .delete("/perfil/foto", ...activeUserOnly, asyncWrapper(PerfilController.removerFoto))
     .patch("/perfil/completar-cadastro", AuthMiddleware, asyncWrapper(PerfilController.completarCadastro))
+    .get("/perfil/desativacao", AuthMiddleware, asyncWrapper(PerfilController.requisitosDesativacao))
+    .post("/perfil/desativacao/codigo", AuthMiddleware, asyncWrapper(PerfilController.solicitarCodigoDesativacao))
     .delete("/perfil", AuthMiddleware, asyncWrapper(PerfilController.desativar))
     .patch(
         "/admin/usuarios/:id/perfil",
