@@ -1,4 +1,4 @@
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import { UsuarioSchema, UsuarioUpdateSchema, UsuarioLoginSchema, UsuarioEsqueciSenhaSchema, UsuarioRedefinirSenhaSchema, UsuarioExcluirSchema, UsuarioSuspenderSchema, UsuarioResponseSchema } from "../../utils/validators/schemas/zod/UsuarioSchema.js";
 import { itemDoacaoSchema, ItemDoacaoResponseSchema } from "../../utils/validators/schemas/zod/ItemDoacaoSchema.js";
 import { CategoriaSchema, CategoriaUpdateSchema, CategoriaResponseSchema } from "../../utils/validators/schemas/zod/CategoriaSchema.js";
@@ -10,15 +10,25 @@ import { atualizarPerfilSchema, gerenciarPerfilSchema } from "../../utils/valida
 import { NotificacaoResponseSchema } from "../../utils/validators/schemas/zod/NotificacaoSchema.js";
 import { cancelarItemSchema } from "../../utils/validators/schemas/zod/CancelarItemSchema.js";
 
+function paraOpenApi(validator, io) {
+  return z.toJSONSchema(validator, {
+    target: "openapi-3.0",
+    io,
+    unrepresentable: ({ zodSchema }) => zodSchema instanceof z.ZodDate
+      ? { type: "string", format: "date-time" }
+      : "throw",
+  });
+}
+
 const input = (validator, description, strict = false, extra = {}) => ({
-  ...zodToJsonSchema(validator, { target: "openApi3", $refStrategy: "none", effectStrategy: "input" }),
+  ...paraOpenApi(validator, "input"),
   // Zod strip accepts unknown keys and discards them; strict rejects them.
   additionalProperties: !strict,
   description: `${description} ${strict ? "Campos desconhecidos são rejeitados." : "Campos desconhecidos são ignorados pelo validator; não concedem novos campos editáveis."}`,
   ...extra,
 });
 const response = (validator) => ({
-  ...zodToJsonSchema(validator, { target: "openApi3", $refStrategy: "none" }), readOnly: true,
+  ...paraOpenApi(validator, "output"), readOnly: true,
 });
 
 export default {

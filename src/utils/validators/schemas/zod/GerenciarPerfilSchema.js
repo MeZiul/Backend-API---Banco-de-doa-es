@@ -1,4 +1,4 @@
-import { z } from 'zod-v3';
+import { z } from 'zod';
 import { MENSAGEM_LIMITE_SENHA, senhaDentroDoLimite } from '../../../politicaSenha.js';
 
 const senhaOpcional = z.string().refine(senhaDentroDoLimite, MENSAGEM_LIMITE_SENHA).optional();
@@ -25,9 +25,9 @@ export const confirmarDesativacaoSchema = z.object({
 
 export const gerenciarPerfilSchema = z.object({
     perfil: z.enum(['USUARIO', 'ADMINISTRADOR'], {
-        errorMap: () => ({ message: "Perfil de acesso inválido. Use USUARIO ou ADMINISTRADOR." })
+        error: "Perfil de acesso inválido. Use USUARIO ou ADMINISTRADOR."
     }).optional(),
     situacao: z.enum(['ATIVO', 'SUSPENSO', 'INATIVO'], {
-        errorMap: () => ({ message: "Situação inválida. Use ATIVO, SUSPENSO ou INATIVO." })
+        error: "Situação inválida. Use ATIVO, SUSPENSO ou INATIVO."
     }).optional()
 });

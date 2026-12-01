@@ -42,8 +42,7 @@ const getServersInCorrectOrder = () => {
   return servers.length ? servers : [{ url: "/" }];
 };
 
-const getOpenApiOptions = () => ({
-  swaggerDefinition: {
+const getOpenApiDefinition = () => ({
     openapi: "3.0.0",
     info: {
       title: "API Banco de Doações DoaÍ",
@@ -231,8 +230,6 @@ com integrações existentes.
         bearerAuth: [],
       },
     ],
-  },
-  apis: [], // Os módulos src/docs/paths são a fonte única do contrato HTTP.
 });
 
-export default getOpenApiOptions;
+export default getOpenApiDefinition;
