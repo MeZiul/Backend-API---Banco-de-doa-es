@@ -145,8 +145,21 @@ export const auth = betterAuth({
     updateAge: SESSION_UPDATE_AGE_SECONDS,
   },
   advanced: {
+    ipAddress: { ipAddressHeaders: ["x-doai-ip"] },
     useSecureCookies: process.env.NODE_ENV === "production",
     database: { generateId: "uuid" },
+  },
+  // Limitador próprio do Better Auth: mesmo interruptor dos demais e contado por visitante
+  // (x-doai-ip é regravado pela API a partir de req.ip, então não dá para forjar).
+  rateLimit: {
+    enabled: process.env.RATE_LIMIT_ATIVO !== "false",
+    window: 60,
+    max: 600,
+    customRules: {
+      "/sign-in/*": { window: 60, max: 30 },
+      "/sign-up/*": { window: 60, max: 30 },
+      "/request-password-reset": { window: 60, max: 10 },
+    },
   },
   plugins: [bearer()],
   socialProviders: {
