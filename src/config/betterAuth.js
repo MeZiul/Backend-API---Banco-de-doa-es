@@ -10,6 +10,10 @@ import { getPrisma } from "./prisma.js";
 
 const SESSION_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
+const CREDENTIAL_ISSUER = "local:credential";
+const CREDENTIAL_PROVIDER = "credential";
+const GOOGLE_ISSUER = "https://accounts.google.com";
+const GOOGLE_PROVIDER = "google";
 
 function getBaseUrl() {
   return (
@@ -86,6 +90,38 @@ export const auth = betterAuth({
         before: createSessionStatusGuard(),
       },
     },
+    account: {
+      create: {
+        before: async (account) => {
+          if (account.providerId === CREDENTIAL_PROVIDER) {
+            return {
+              data: {
+                ...account,
+                issuer: CREDENTIAL_ISSUER
+              }
+            };
+          }
+
+          if (account.providerId === GOOGLE_PROVIDER) {
+            return {
+              data: {
+                ...account,
+                issuer: GOOGLE_ISSUER
+              }
+            };
+          }
+        }
+      }
+    }
+  },
+  account: {
+    additionalFields: {
+      issuer: {
+        type: "string",
+        required: false,
+        input: false
+      }
+    }
   },
   user: {
     modelName: "usuario",
@@ -146,7 +182,7 @@ export const auth = betterAuth({
     },
   },
   rateLimit: {
-    enabled: true,
+    enabled: process.env.RATE_LIMIT_ATIVO !== "false",
     customRules: {
       "/sign-in/email": {
         window: 10,

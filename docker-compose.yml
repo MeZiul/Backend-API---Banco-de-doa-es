@@ -81,6 +81,8 @@ services:
       AUTH_SIGN_IN_RATE_LIMIT: 100
       LOGIN_RATE_LIMIT: 100
       REGISTRATION_RATE_LIMIT: 100
+      API_RATE_LIMIT: 3000
+      RATE_LIMIT_ATIVO: "false"
 
       # Seed Cypress
       ALLOW_CYPRESS_SEED: "true"
