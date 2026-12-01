@@ -4,7 +4,10 @@ import logger from "../../utils/logger.js";
 import { preencherIssuerDaConta } from "../../config/accountIssuer.js";
 
 jest.mock("better-auth", () => ({ betterAuth: (options) => ({ options }) }));
-jest.mock("better-auth/api", () => ({ APIError: class extends Error {} }));
+jest.mock("better-auth/api", () => ({
+  APIError: class extends Error {},
+  createAuthMiddleware: (handler) => handler,
+}));
 jest.mock("better-auth/adapters/prisma", () => ({ prismaAdapter: () => ({}) }));
 jest.mock("better-auth/plugins", () => ({ bearer: () => ({}) }));
 jest.mock("../../config/prisma.js", () => ({ getPrisma: () => ({}) }));
