@@ -1,4 +1,5 @@
 import "dotenv/config";
+import DbConnect from "./src/config/DbConnect.js";
 import imagemItemService from "./src/services/ImagemItemService.js";
 import { iniciarReprocessamentoDeObjetos } from "./src/services/RemocaoObjetoService.js";
 import app from "./src/app.js";
@@ -8,6 +9,12 @@ const port = process.env.APP_PORT || 7340;
 
 const s3 = imagemItemService._getS3();
 verificarTodasParidades();
+
+try {
+    await DbConnect.conectar();
+} catch {
+    process.exit(1);
+}
 
 app.listen(port, '0.0.0.0', (err) => {
     if(err) {
