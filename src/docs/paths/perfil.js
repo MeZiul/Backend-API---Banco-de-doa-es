@@ -49,6 +49,44 @@ const perfilPaths = {
             },
         },
     },
+    "/perfil/foto": {
+        post: {
+            tags: ["Perfil"],
+            summary: "Enviar foto de perfil",
+            description: `Define ou troca a foto do usuário autenticado.
+
+Regras de negócio:
+- Exige autenticação e cadastro completo.
+- Multipart com o campo 'foto': JPEG, PNG ou WebP estático, até 5MB e 4096 pixels por lado.
+- A imagem é decodificada e regravada sem metadados; a foto anterior enviada por esta rota é apagada.`,
+            security: [{ bearerAuth: [] }],
+            requestBody: {
+                required: true,
+                content: { "multipart/form-data": { schema: { type: "object", required: ["foto"], properties: { foto: { type: "string", format: "binary" } } } } }
+            },
+            responses: {
+                200: commonResponses[200]("#/components/schemas/UsuarioCompleto"),
+                400: commonResponses[400](),
+                401: commonResponses[401](),
+                403: commonResponses[403](),
+                498: commonResponses[498](),
+                500: commonResponses[500]()
+            }
+        },
+        delete: {
+            tags: ["Perfil"],
+            summary: "Remover foto de perfil",
+            description: `Remove a foto do usuário autenticado; o perfil volta a exibir as iniciais.`,
+            security: [{ bearerAuth: [] }],
+            responses: {
+                200: commonResponses[200]("#/components/schemas/UsuarioCompleto"),
+                401: commonResponses[401](),
+                403: commonResponses[403](),
+                498: commonResponses[498](),
+                500: commonResponses[500]()
+            }
+        }
+    },
     "/perfil/completar-cadastro": {
         patch: {
             tags: ["Perfil"],

@@ -1,4 +1,5 @@
 import { perfilService, usuarioService } from "../containers/services.index.js";
+import FotoPerfilService from "../services/FotoPerfilService.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
 import { atualizarPerfilSchema, gerenciarPerfilSchema } from "../utils/validators/schemas/zod/GerenciarPerfilSchema.js";
 import { UsuarioCompletarCadastroSchema } from "../utils/validators/schemas/zod/UsuarioSchema.js";
@@ -32,6 +33,24 @@ class PerfilController {
             const usuario = await usuarioService.completarCadastro(req.user.id, dados);
 
             return CommonResponse.success(res, usuario);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    enviarFoto = async (req, res, next) => {
+        try {
+            const usuario = await FotoPerfilService.definir(req.user.id, req.file);
+            return CommonResponse.success(res, usuario, 200, "Foto de perfil atualizada.");
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    removerFoto = async (req, res, next) => {
+        try {
+            const usuario = await FotoPerfilService.remover(req.user.id);
+            return CommonResponse.success(res, usuario, 200, "Foto de perfil removida.");
         } catch (error) {
             next(error);
         }
