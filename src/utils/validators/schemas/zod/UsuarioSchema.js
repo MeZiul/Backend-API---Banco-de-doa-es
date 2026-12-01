@@ -1,4 +1,5 @@
 import { z } from "zod-v3";
+import { MENSAGEM_LIMITE_SENHA, MENSAGEM_SENHA_FORTE, SENHA_FORTE as senhaRegex, senhaDentroDoLimite } from "../../../politicaSenha.js";
 import objectIdSchema from "./ObjectIdSchema.js";
 export {
   AdministracaoUsuarioQuerySchema,
@@ -6,8 +7,17 @@ export {
   UsuarioQuerySchema,
 } from "./querys/UsuarioQuerySchema.js";
 
-const senhaRegex =
-  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+const UFS_VALIDAS = [
+  "AC", "AL", "AP", "AM", "BA", "CE",
+  "DF", "ES", "GO", "MA", "MT", "MS",
+  "MG", "PA", "PB", "PR", "PE", "PI",
+  "RJ", "RN", "RS", "RO", "RR", "SC",
+  "SP", "SE", "TO",
+];
+const senhaNovaSchema = z.string()
+  .min(8, "A senha deve ter pelo menos 8 caracteres.")
+  .refine(senhaDentroDoLimite, MENSAGEM_LIMITE_SENHA)
+  .refine((senha) => senhaRegex.test(senha), MENSAGEM_SENHA_FORTE);
 
 const UsuarioSchema = z
   .object({
@@ -17,29 +27,19 @@ const UsuarioSchema = z
       .email("Formato de email inválido.")
       .min(1, "Campo email é obrigatório."),
     cpf: z.string().min(11, "CPF inválido."),
-    senha: z
-      .string()
-      .min(8, "A senha deve ter pelo menos 8 caracteres.")
-      .refine((s) => senhaRegex.test(s), {
-        message:
-          "A senha deve conter pelo menos 1 letra maiúscula, 1 letra minúscula, 1 número e 1 caractere especial.",
-      }),
+    senha: senhaNovaSchema,
     cidade: z.string().min(2, "Cidade é obrigatória."),
-    uf: z.string().length(2, "UF deve ter 2 caracteres.").toUpperCase(),
-    telefone: z.string().optional(),
+    uf: z.string().trim().toUpperCase().refine((uf) => UFS_VALIDAS.includes(uf), "UF inválida."),
+    telefone: z.string().trim()
+      .refine((telefone) => !telefone || (/^[0-9() .-]+$/.test(telefone) && /^\d{10,11}$/.test(telefone.replace(/\D/g, ""))), "Telefone inválido.")
+      .transform((telefone) => telefone.replace(/\D/g, ""))
+      .optional(),
     bio: z.string().max(500).optional(),
   })
   .strict();
 
 const UsuarioUpdateSchema = UsuarioSchema.omit({ senha: true, cpf: true, email: true }).partial();
 
-const UFS_VALIDAS = [
-  "AC", "AL", "AP", "AM", "BA", "CE",
-  "DF", "ES", "GO", "MA", "MT", "MS",
-  "MG", "PA", "PB", "PR", "PE", "PI",
-  "RJ", "RN", "RS", "RO", "RR", "SC",
-  "SP", "SE", "TO",
-];
 const UsuarioCompletarCadastroSchema = UsuarioSchema.pick({
   cpf: true,
   telefone: true,
@@ -87,13 +87,7 @@ const UsuarioEsqueciSenhaSchema = z.object({
 
 const UsuarioRedefinirSenhaSchema = z.object({
   token: z.string().min(1, "Token é obrigatório."),
-  novaSenha: z
-    .string()
-    .min(8, "A senha deve ter pelo menos 8 caracteres.")
-    .refine((s) => senhaRegex.test(s), {
-      message:
-        "A senha deve conter pelo menos 1 letra maiúscula, 1 letra minúscula, 1 número e 1 caractere especial.",
-    }),
+  novaSenha: senhaNovaSchema,
 });
 
 const UsuarioExcluirSchema = z.object({

@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { createBetterAuthRequestGuard } from "./betterAuthRequestGuard.js";
+import { MAX_SENHA_BYTES, senhaDentroDoLimite } from "../utils/politicaSenha.js";
 import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
 import { createSessionStatusGuard } from "./sessionStatusGuard.js";
@@ -56,8 +58,6 @@ export const auth = betterAuth({
   trustedOrigins: getTrustedOrigins(),
   disabledPaths: [
     "/sign-up/email",
-    "/request-password-reset",
-    "/reset-password",
     "/change-password",
     "/change-email",
     "/update-user",
@@ -135,12 +135,12 @@ export const auth = betterAuth({
     enabled: true,
     autoSignIn: false,
     minPasswordLength: 8,
-    maxPasswordLength: 128,
+    maxPasswordLength: MAX_SENHA_BYTES,
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
     password: {
       hash: (password) => bcrypt.hash(password, 12),
-      verify: ({ hash, password }) => bcrypt.compare(password, hash),
+      verify: ({ hash, password }) => senhaDentroDoLimite(password) && bcrypt.compare(password, hash),
     },
     sendResetPassword: ({ user, token }) => {
       void mailService.enviarLinkRecuperacao({ email: user.email, token }).catch(() => {
@@ -170,6 +170,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [bearer()],
+  hooks: { before: createBetterAuthRequestGuard() },
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID,

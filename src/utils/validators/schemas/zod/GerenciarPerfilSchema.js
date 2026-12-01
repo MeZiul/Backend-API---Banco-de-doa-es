@@ -1,4 +1,7 @@
 import { z } from 'zod-v3';
+import { MENSAGEM_LIMITE_SENHA, senhaDentroDoLimite } from '../../../politicaSenha.js';
+
+const senhaOpcional = z.string().refine(senhaDentroDoLimite, MENSAGEM_LIMITE_SENHA).optional();
 
 export const atualizarPerfilSchema = z.object({
     nome: z.string().min(3, "Nome deve ter no mínimo 3 caracteres.").optional(),
@@ -12,11 +15,11 @@ export const atualizarPerfilSchema = z.object({
 });
 
 export const solicitarCodigoDesativacaoSchema = z.object({
-    senha: z.string().max(128).optional(),
+    senha: senhaOpcional,
 }).strict();
 
 export const confirmarDesativacaoSchema = z.object({
-    senha: z.string().max(128).optional(),
+    senha: senhaOpcional,
     codigo: z.string().regex(/^\d{6}$/, "Informe o código de 6 dígitos enviado por e-mail."),
 }).strict();
 

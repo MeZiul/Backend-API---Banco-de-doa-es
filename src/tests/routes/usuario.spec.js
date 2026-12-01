@@ -280,6 +280,20 @@ describe("Rotas de Usuario", () => {
       expect(res.body.data).toHaveLength(1);
     });
 
+    test("ativa paginação com page ou limit e valida status", async () => {
+      const pagina = { docs: [{ _id: testIds.item }], page: 2, totalDocs: 3, limit: 1 };
+      mockUsuarioService.listarItens.mockResolvedValue(pagina);
+      const rota = `/usuario/${testIds.usuario}/itens`;
+      const ok = await request(app).get(rota).query({ page: 2, limit: 1, status: "DOADO" }).set("Authorization", usuarioAuth());
+      expect(ok.body.data).toEqual(pagina);
+      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, { page: 2, limit: 1, status: "DOADO" });
+      for (const query of [{ limit: 101 }, { page: 0 }, { status: "INVALIDO" }]) {
+        const falha = await request(app).get(rota).query(query).set("Authorization", usuarioAuth());
+        expect(falha.statusCode).toBe(400);
+      }
+      expect(mockUsuarioService.listarItens).toHaveBeenCalledTimes(1);
+    });
+
     test("retorna 404 se usuario nao existe", async () => {
       mockUsuarioService.listarItens.mockRejectedValue(
         new CustomError({

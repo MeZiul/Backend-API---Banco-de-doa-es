@@ -7,6 +7,7 @@ import {
   UsuarioIdSchema,
   UsuarioQuerySchema,
 } from "../utils/validators/schemas/zod/UsuarioSchema.js";
+import { itensDoUsuarioQuerySchema } from "../utils/validators/schemas/zod/querys/ItemDoacaoQuerySchema.js";
 import CommonResponse from "../utils/helpers/CommonResponse.js";
 
 class UsuarioController {
@@ -97,7 +98,8 @@ class UsuarioController {
   listarItens = async (req, res, next) => {
     try {
       UsuarioIdSchema.parse(req.params.id);
-      const data = await usuarioService.listarItens(req.params.id);
+      const filtros = itensDoUsuarioQuerySchema.parse(req.query ?? {});
+      const data = await usuarioService.listarItens(req.params.id, filtros);
       return CommonResponse.success(res, data);
     } catch (e) {
       next(e);

@@ -36,3 +36,5 @@ export const itemDoacaoQuerySchema = z.object({
 });
 
 export const administracaoItemDoacaoQuerySchema = itemDoacaoQuerySchema.extend(periodoAdministrativo);
+
+export const itensDoUsuarioQuerySchema = itemDoacaoQuerySchema.pick({ page: true, limit: true, status: true }).partial();

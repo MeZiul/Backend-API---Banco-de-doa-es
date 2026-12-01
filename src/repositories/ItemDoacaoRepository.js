@@ -261,14 +261,19 @@ class ItemDoacaoRepository extends BaseRepository {
     return projectLegacy(this.mapRecord(record), "fotos usuario_id status");
   }
 
-  async listarPorUsuario(usuarioId) {
+  async listarPorUsuario(usuarioId, { page, limit, status } = {}) {
+    const where = { usuario_id: usuarioId, ...(status ? { status } : {}) };
+    const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true } } };
+    const sort = { data_cadastro: -1, id: 1 };
+    if (page !== undefined || limit !== undefined) {
+      return this.listarComPaginacao(where, { page: page ?? 1, limit: limit ?? 20, include, sort });
+    }
+
     const records = await this.delegate.findMany({
-      where: { usuario_id: usuarioId },
-      include: {
-        ...DEFAULT_INCLUDE,
-        categoria: { select: { id: true, nome: true } },
-      },
-      orderBy: { data_cadastro: "desc" },
+      where,
+      include,
+      orderBy: [{ data_cadastro: "desc" }, { id: "asc" }],
+      take: 200,
     });
     return records.map((record) => this.mapRecord(record));
   }

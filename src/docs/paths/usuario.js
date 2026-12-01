@@ -197,13 +197,17 @@ Regras de negócio:
 
 Regras de negócio:
 - A rota exige autenticação.
-- Caso o usuário não exista, retorna erro apropriado.`,
+- Sem page ou limit, data é um array de até 200 itens. Com qualquer um desses parâmetros, data é uma página de itens.`,
       security: [{ bearerAuth: [] }],
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "string" } },
+        { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "Ativa a paginação. Padrão 1 no modo paginado." },
+        { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 }, description: "Ativa a paginação. Padrão 20 no modo paginado." },
+        { name: "status", in: "query", schema: { type: "string", enum: ["DISPONIVEL", "RESERVADO", "AGUARDANDO_CONFIRMACAO", "DOADO", "CANCELADO"] } },
       ],
       responses: {
         200: commonResponses[200](),
+        400: commonResponses[400](),
         404: commonResponses[404](),
         498: commonResponses[498](),
         500: commonResponses[500](),

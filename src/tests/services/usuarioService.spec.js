@@ -452,7 +452,7 @@ describe("UsuarioService.listarItens / listarAvaliacoes", () => {
     const resultado = await service.listarItens("123");
 
     expect(resultado).toHaveLength(1);
-    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith("123");
+    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith("123", undefined);
   });
 
   test("listarItens deve lancar 404 se usuario nao existe", async () => {
