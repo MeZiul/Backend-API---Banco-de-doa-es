@@ -11,7 +11,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { ignorarLimite } from "./middlewares/rateLimiters.js";
 
-import DbConnect from './config/DbConnect.js';
+import { getPrisma } from './config/prisma.js';
 import { registerBetterAuthRoutes } from "./routes/betterAuthRoutes.js";
 import errorHandler from './utils/helpers/errorHandler.js';
 import logger from './utils/logger.js';
@@ -32,12 +32,6 @@ app.use((req, _res, next) => {
     next();
 });
 
-// Conexão com o banco de dados.
-DbConnect.conectar()
-    .then(() => logger.info('Conexão com o banco de dados estabelecida com sucesso.'))
-    // O DbConnect já registra o erro; aqui só encerra o processo.
-    .catch(() => process.exit(1));
-
 /* ───────────── Segurança ───────────── */
 app.use(helmet());
 
@@ -49,6 +43,16 @@ app.use(
         credentials: true
     })
 );
+
+app.get('/health', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        await getPrisma().$queryRaw`SELECT 1`;
+        return res.status(200).json({ status: 'ok' });
+    } catch {
+        return res.status(503).json({ status: 'indisponivel' });
+    }
+});
 
 // Rate limit geral da API
 const limiteApi = Number(process.env.API_RATE_LIMIT);

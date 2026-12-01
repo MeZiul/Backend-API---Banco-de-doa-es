@@ -140,7 +140,10 @@ docker compose down -v
 - MRs para `dev` ou `main` executam `npm ci` e `npm test` com Node 24.
 - Push na `main` publica a imagem e executa o deploy com os componentes da disciplina.
 - Configure no GitLab `_IMAGEM_DOCKER_BACKEND`, `_DOCKER_AUTH_CONFIG`, `_SSH_PRIVATE_KEY`, `_SSH_CONNECTION_URL` e `_SSH_DEPLOY_DIR`.
-- Na VM, copie `docker-compose.production.yml` e adicione-o ao final do `COMPOSE_FILE` existente, com o mesmo projeto Compose, o arquivo de loopback do PostgreSQL, os volumes e o `.env` atuais. Defina `IMAGEM_DOCKER_BACKEND` no `.env` da pasta de deploy na VM.
+- Na VM, inclua `docker-compose.production.yml` por último no `COMPOSE_FILE` e preserve o projeto e os volumes do Compose. Defina `IMAGEM_DOCKER_BACKEND`, `DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` no `.env` da pasta de deploy. As credenciais devem corresponder ao banco existente. O overlay de produção retira a publicação da porta do PostgreSQL.
+- Mantenha `API_HOST_BIND=127.0.0.1` quando o proxy estiver na mesma VM. Se o proxy ou o frontend acessarem a API de outra VM, confira a topologia e defina o IP privado da interface em `API_HOST_BIND`. Configure `TRUST_PROXY_IPS` com os IPs dos proxies confiáveis.
+- Antes de implantar, confira a propriedade de `logs/` e `uploads/` nos volumes graváveis. O runtime usa UID/GID `1000:1000`. Ajuste com `chown -R 1000:1000` somente nos caminhos verificados desses volumes, se necessário.
+- Crie `SSH_KNOWN_HOSTS` como variável protegida no GitLab, de preferência do tipo File. Use a chave de host confirmada por um canal confiável para o host de `_SSH_CONNECTION_URL`. O deploy exige essa chave e usa `docker compose up --wait`, que espera o healthcheck HTTP da API.
 - Antes da primeira publicação, confirme que o Docker da VM tem acesso ao registry. Aplique migrations separadamente quando necessário.
 
 ## Opção B - PostgreSQL no Docker e API no host

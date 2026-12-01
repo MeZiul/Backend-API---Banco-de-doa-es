@@ -13,7 +13,7 @@ const walkRoutes = (stack) => stack.flatMap((layer) => {
   if (layer.route) return Object.keys(layer.route.methods).map((method) => `${method} ${layer.route.path.replace(/:([^/]+)/g, "{$1}")}`);
   return layer.handle?.stack ? walkRoutes(layer.handle.stack) : [];
 });
-const domainOperation = (value) => !/^(?:get \/(?:$|docs(?:\/|$|\.json$)|robots\.txt$)|\S+ \/api\/auth\/)/.test(value);
+const domainOperation = (value) => !/^(?:get \/(?:$|docs(?:\/|$|\.json$)|robots\.txt$|health$)|\S+ \/api\/auth\/)/.test(value);
 
 describe("Scalar local e contrato OpenAPI", () => {
   test("HTML usa nonce distinto por resposta, sem scripts remotos e com downloads acessíveis", async () => {
