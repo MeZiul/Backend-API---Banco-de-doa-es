@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import { MENSAGEM_LIMITE_SENHA, MENSAGEM_SENHA_FORTE, SENHA_FORTE as senhaRegex, senhaDentroDoLimite } from "../../../politicaSenha.js";
 import objectIdSchema from "./ObjectIdSchema.js";
 export {
@@ -63,9 +63,7 @@ const UsuarioCompletarCadastroSchema = UsuarioSchema.pick({
       }),
 
     termos: z.literal(true, {
-      errorMap: () => ({
-        message: "É necessário aceitar os termos de uso"
-      })
+      error: "É necessário aceitar os termos de uso"
     }),
     uf: z.string()
       .trim()

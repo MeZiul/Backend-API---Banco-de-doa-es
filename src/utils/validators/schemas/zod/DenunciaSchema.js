@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import objectIdSchema from "./ObjectIdSchema.js";
 
 export { DenunciaIdSchema, DenunciaQuerySchema } from "./querys/DenunciaQuerySchema.js";
@@ -30,7 +30,7 @@ const denunciaBaseObject = z.object({
   alvo_usuario_id: objectIdSchema.optional(),
   alvoUsuarioId: objectIdSchema.optional(),
   motivo: z.enum(MOTIVOS_DENUNCIA, {
-    errorMap: () => ({ message: "Motivo de denúncia inválido." }),
+    error: "Motivo de denúncia inválido.",
   }),
   descricao: optionalNullableText,
 });

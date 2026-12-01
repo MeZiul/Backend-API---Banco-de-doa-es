@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import { TIPOS_ACAO } from "../AdministracaoSchema.js";
 import { isEntityId } from "../ObjectIdSchema.js";
 

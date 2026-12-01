@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 
 export const notificacaoQuerySchema = z.object({
     page: z.coerce.number().int().positive().default(1),

@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import { isEntityId } from "./ObjectIdSchema.js";
 export { AvaliacaoIdSchema, AvaliacaoQuerySchema } from "./querys/AvaliacaoQuerySchema.js";
 
@@ -12,7 +12,7 @@ const AvaliacaoSchema = z.object({
     .max(5, "Nota máxima é 5"),
   comentario: z.string().optional(),
   tipo: z.enum(["DOADOR_PARA_INTERESSADO", "INTERESSADO_PARA_DOADOR"], {
-    errorMap: () => ({ message: "tipo deve ser DOADOR_PARA_INTERESSADO ou INTERESSADO_PARA_DOADOR" }),
+    error: "tipo deve ser DOADOR_PARA_INTERESSADO ou INTERESSADO_PARA_DOADOR",
   }),
 }).strict();
 

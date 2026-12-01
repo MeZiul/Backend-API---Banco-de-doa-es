@@ -87,6 +87,15 @@ describe("Scalar local e contrato OpenAPI", () => {
     expect(JSON.stringify(spec)).not.toContain("Admin@123");
   });
 
+  test("conversão nativa do Zod preserva dados de entrada, datas de saída e a versão OpenAPI", async () => {
+    const { body: spec } = await request(app).get("/docs.json");
+    const schemas = spec.components.schemas;
+    expect(spec.openapi).toBe("3.0.0");
+    expect(schemas.UsuarioPost).toMatchObject({ additionalProperties: false, properties: { senha: { type: "string", minLength: 8 } } });
+    expect(schemas.UsuarioCompleto.properties.termos_aceitos_em).toEqual({ type: "string", format: "date-time", nullable: true });
+    expect(schemas.AdministracaoAcaoBody.properties.acao_tomada).toMatchObject({ type: "string" });
+  });
+
   test("rotas públicas e schemas de escrita não publicam privilégio/contadores editáveis", async () => {
     const { body: spec } = await request(app).get("/docs.json");
     for (const [path, method] of [["/usuario", "post"], ["/auth/login", "post"], ["/auth/esqueci-senha", "post"], ["/auth/redefinir-senha", "put"], ["/categorias", "get"], ["/categorias/{id}", "get"], ["/itemdoacao", "get"], ["/itemdoacao/{id}", "get"]]) expect(spec.paths[path][method].security).toEqual([]);

@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 export { CategoriaIdSchema, CategoriaQuerySchema } from "./querys/CategoriaQuerySchema.js";
 
 const CategoriaSchema = z.object({

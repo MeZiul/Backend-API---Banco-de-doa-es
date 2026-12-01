@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import objectIdSchema from "./ObjectIdSchema.js";
 
 export { AdministracaoIdSchema, AdministracaoQuerySchema } from "./querys/AdministracaoQuerySchema.js";

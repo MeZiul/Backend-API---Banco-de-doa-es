@@ -249,6 +249,8 @@ Validação estática específica da migração:
 node scripts/validate-migration-static.mjs
 ```
 
+Integração do Better Auth com PostgreSQL: prepare um banco descartável chamado `doai_integration_test`, aplique as migrations com `DATABASE_URL` apontando para ele e execute `npm run test:integration` com `TEST_DATABASE_URL` apontando para o mesmo banco. O teste usa usuário e entregador de e-mail sintéticos. O app, o Better Auth e a persistência são reais.
+
 Testes sem dependência externa da camada de compatibilidade Mongo -> Prisma:
 
 ```bash

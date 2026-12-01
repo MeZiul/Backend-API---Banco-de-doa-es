@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 import objectIdSchema from "./ObjectIdSchema.js";
 
 export const itemDoacaoSchema = z.object({
@@ -13,7 +13,7 @@ export const itemDoacaoSchema = z.object({
     categoria_id: z.string({required_error: "A categoria é obrigatória."}),
 
     condicao_item: z.enum(["NOVO", "SEMINOVO", "USADO_BOM", "USADO_REGULAR"], {
-        errorMap: () => ({ message: "Condição do item inválida."})
+        error: "Condição do item inválida."
     }),
 
     cidade: z.string().optional(),

@@ -2,9 +2,8 @@
 
 // BIBLIOTECAS
 import express from "express";
-import swaggerJsDoc from "swagger-jsdoc";
 import { registerApiReference } from "../docs/scalar.js";
-import getOpenApiOptions from "../docs/config/head.js";
+import getOpenApiDefinition from "../docs/config/head.js";
 import dotenv from "dotenv";
 
 // MIDDLEWARES
@@ -34,7 +33,7 @@ const routes = (app) => {
     res.redirect("/docs");
   });
 
-  const openApi = swaggerJsDoc(getOpenApiOptions());
+  const openApi = getOpenApiDefinition();
   registerApiReference(app, openApi);
 
   // ── Registro das rotas da API ──────────────────────

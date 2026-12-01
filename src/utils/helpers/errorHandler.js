@@ -1,4 +1,4 @@
-import { ZodError } from 'zod-v3';
+import { ZodError } from 'zod';
 import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -69,7 +69,7 @@ const errorHandler = (err, req, res, next) => {
 
   //Retorna os campos que não passaram na validação.
   if (err instanceof ZodError) {
-    const detalhes = err.errors.map((error) => ({
+    const detalhes = err.issues.map((error) => ({
       path: error.path.join(''),
       message: error.message
     }));

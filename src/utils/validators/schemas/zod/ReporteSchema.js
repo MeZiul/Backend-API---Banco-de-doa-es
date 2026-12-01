@@ -1,4 +1,4 @@
-import { z } from "zod-v3";
+import { z } from "zod";
 
 export const CATEGORIAS_REPORTE = ["ERRO_TELA", "LENTIDAO", "LOGIN_CONTA", "ANUNCIO", "NOTIFICACAO", "SUGESTAO", "OUTRO"];
 export const STATUS_REPORTE = ["NOVO", "EM_ANALISE", "RESOLVIDO", "DESCARTADO"];
@@ -6,7 +6,7 @@ export const STATUS_REPORTE = ["NOVO", "EM_ANALISE", "RESOLVIDO", "DESCARTADO"];
 const opcional = (max) => z.string().trim().max(max).optional().transform((valor) => valor || null);
 
 export const criarReporteSchema = z.object({
-    categoria: z.enum(CATEGORIAS_REPORTE, { errorMap: () => ({ message: "Escolha o tipo do problema." }) }),
+    categoria: z.enum(CATEGORIAS_REPORTE, { error: "Escolha o tipo do problema." }),
     descricao: z.string().trim().min(10, "Descreva o problema com pelo menos 10 caracteres.").max(2000),
     pagina: opcional(300),
     passos: opcional(2000),
