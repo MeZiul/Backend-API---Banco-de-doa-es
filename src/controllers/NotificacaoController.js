@@ -47,6 +47,33 @@ class NotificacaoController {
         }
     }
 
+    apagar = async (req, res) => {
+        try {
+            const resultado = await NotificacaoService.apagar(req.params.id, req.user.id);
+            return CommonResponse.success(res, resultado, 200, "Notificação apagada.");
+        } catch (error) {
+            return this._handleError(res, error, "Erro ao apagar notificação.");
+        }
+    }
+
+    apagarSelecionadas = async (req, res) => {
+        try {
+            const resultado = await NotificacaoService.apagarSelecionadas(req.body.ids, req.user.id);
+            return CommonResponse.success(res, resultado, 200, "Notificações apagadas.");
+        } catch (error) {
+            return this._handleError(res, error, "Erro ao apagar notificações.");
+        }
+    }
+
+    apagarTodas = async (req, res) => {
+        try {
+            const resultado = await NotificacaoService.apagarTodas(req.user.id);
+            return CommonResponse.success(res, resultado, 200, "Caixa de entrada limpa.");
+        } catch (error) {
+            return this._handleError(res, error, "Erro ao limpar notificações.");
+        }
+    }
+
     _handleError(res, error, defaultMessage) {
         if (error.isOperational || error.statusCode) {
             return CommonResponse.error(

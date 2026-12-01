@@ -55,6 +55,25 @@ class NotificacaoService {
         return notificacao;
     }
 
+    apagar = async (notificacaoId, usuarioId) => {
+        const { apagadas } = await this.repository.apagar([notificacaoId], usuarioId);
+        if (apagadas === 0) {
+            throw new CustomError({
+                statusCode: 404,
+                customMessage: "Notificacao não encontrada ou não pertence a este usuário."
+            });
+        }
+        return { apagadas };
+    }
+
+    apagarSelecionadas = async (ids, usuarioId) => {
+        return this.repository.apagar(ids, usuarioId);
+    }
+
+    apagarTodas = async (usuarioId) => {
+        return this.repository.apagarTodas(usuarioId);
+    }
+
     marcarTodasComoLidas = async (usuarioId) => {
         await this.repository.marcarTodasComoLidas(usuarioId);
         return { mensagem: "Marcado como Lidas" };
