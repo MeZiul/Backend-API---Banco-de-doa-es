@@ -132,7 +132,7 @@ function createBetterAuthRequestGuard({
       return { context: { body } };
     }
 
-    if (ctx.path === "/reset-password") {
+    if (ctx.path === "/reset-password" && (!ctx.request || !ctx.method || ctx.method === "POST")) {
       return {
         context: {
           body: validateResetPasswordBody(ctx.body, ctx.query),
