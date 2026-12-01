@@ -6,6 +6,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins";
 import MailService from "../infra/MailService.js";
 import { getPrisma } from "./prisma.js";
+import { limitesAtivos } from "../middlewares/rateLimiters.js";
 
 const SESSION_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
@@ -131,7 +132,7 @@ export const auth = betterAuth({
     },
   },
   rateLimit: {
-    enabled: true,
+    enabled: limitesAtivos(),
     customRules: {
       "/sign-in/email": {
         window: 10,

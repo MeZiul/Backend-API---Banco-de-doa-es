@@ -43,9 +43,12 @@ app.use(
 );
 
 // Rate limit geral da API
+const limiteApi = Number(process.env.API_RATE_LIMIT);
+
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 300,
+    // Por visitante: ~5 req/s sustentados, folga para uma turma inteira no mesmo NAT.
+    limit: Number.isSafeInteger(limiteApi) && limiteApi > 0 ? limiteApi : 5000,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: {
