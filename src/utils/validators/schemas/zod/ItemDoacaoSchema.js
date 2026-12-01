@@ -10,7 +10,7 @@ export const itemDoacaoSchema = z.object({
         .min(10, "A descrição deve ser detalhada (mínico 10 caracteres).")
         .max(2000, "A descrição excedeu o limete de caracteres."),
 
-    categoria_id: z.string({required_error: "A categoria é obrigatória."}),
+    categoria_id: z.string({ error: "A categoria é obrigatória." }),
 
     condicao_item: z.enum(["NOVO", "SEMINOVO", "USADO_BOM", "USADO_REGULAR"], {
         error: "Condição do item inválida."
