@@ -262,6 +262,45 @@ describe("UsuarioService.excluir", () => {
     );
   });
 
+  test("deve notificar interessados dos itens disponíveis cancelados na exclusão", async () => {
+    const mockInteresseRepo = {
+      listarAtivosPorItem: jest.fn().mockResolvedValue([
+        { usuario_interessado_id: "interessado-1" },
+      ]),
+    };
+    const mockNotifService = {
+      criarNotificacoesComSeguranca: jest.fn().mockResolvedValue([]),
+    };
+    const servicoComNotif = new UsuarioService({
+      usuarioRepository: mockUsuarioRepository,
+      itemDoacaoRepository: mockItemDoacaoRepository,
+      avaliacaoRepository: mockAvaliacaoRepository,
+      autenticacaoService: mockAutenticacaoService,
+      fotoPerfilService: mockFotoPerfilService,
+      interesseRepository: mockInteresseRepo,
+      notificacaoService: mockNotifService,
+      transactionManager: mockTransactionManager,
+    });
+
+    mockUsuarioRepository.buscarPorId.mockResolvedValue({ ...usuario, foto_perfil: null });
+    mockItemDoacaoRepository.buscarEmAndamentoPorUsuario.mockResolvedValue([]);
+    mockUsuarioRepository.atualizar.mockResolvedValue({});
+    mockItemDoacaoRepository.cancelarItensDisponiveisPorUsuario.mockResolvedValue([
+      { id: "item-1", titulo: "Cadeira" },
+    ]);
+    mockAutenticacaoService.verificarSenhaUsuario.mockResolvedValue(true);
+
+    await servicoComNotif.excluir("507f1f77bcf86cd799439012", "Teste@123", titular);
+
+    expect(mockInteresseRepo.listarAtivosPorItem).toHaveBeenCalledWith("item-1");
+    expect(mockNotifService.criarNotificacoesComSeguranca).toHaveBeenCalledWith([
+      expect.objectContaining({
+        usuario_id: "interessado-1",
+        referencia_id: "item-1",
+      }),
+    ]);
+  });
+
   test("administrador não tenta validar a senha do titular", async () => {
     await expect(service.excluir(usuario._id, "senha", { id: "outro", perfil: "ADMINISTRADOR" }))
       .rejects.toMatchObject({ statusCode: 403 });

@@ -17,7 +17,7 @@ const escaparHtml = (texto) => String(texto).replace(/[&<>"']/g, (c) => `&#${c.c
 // enviado ao e-mail. O código fica só como hash na tabela Verification, vale 10 minutos,
 // é de uso único e trava após 5 tentativas erradas.
 export class DesativacaoContaService {
-    constructor({ prisma = getPrisma, mail = SendMail, desativar, validarSemDoacoesEmAndamento, agora = () => new Date(), producao = () => process.env.NODE_ENV === "production" } = {}) {
+    constructor({ prisma = getPrisma, mail = SendMail, desativar, validarSemDoacoesEmAndamento = async () => {}, agora = () => new Date(), producao = () => process.env.NODE_ENV === "production" } = {}) {
         this.prisma = prisma;
         this.mail = mail;
         this.desativar = desativar;

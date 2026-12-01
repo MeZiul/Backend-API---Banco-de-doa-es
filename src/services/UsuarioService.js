@@ -1,4 +1,5 @@
 import { CustomError } from "../utils/helpers/index.js";
+import { notificarInteressadosDoCancelamento } from "../utils/helpers/notificationHelper.js";
 import { normalizarCPF, validarCPF } from "../utils/verificarCPF.js";
 
 const VERSAO_TERMOS = "1.0";
@@ -9,6 +10,8 @@ class UsuarioService {
     avaliacaoRepository,
     autenticacaoService,
     fotoPerfilService,
+    interesseRepository,
+    notificacaoService,
     transactionManager = { run: (operation) => operation() },
   }) {
     this.repository = usuarioRepository;
@@ -16,6 +19,8 @@ class UsuarioService {
     this.avaliacaoRepository = avaliacaoRepository;
     this.autenticacaoService = autenticacaoService;
     this.fotoPerfilService = fotoPerfilService;
+    this.interesseRepository = interesseRepository;
+    this.notificacaoService = notificacaoService;
     this.transactionManager = transactionManager;
   }
 
@@ -159,7 +164,7 @@ class UsuarioService {
       });
     }
 
-    const foto = await this.transactionManager.run(async () => {
+    const { foto, itens } = await this.transactionManager.run(async () => {
       const usuario = await this.ensureExists(id);
       const senhaCorreta = await this.autenticacaoService.verificarSenhaUsuario(id, senha);
       if (!senhaCorreta) {
@@ -183,12 +188,25 @@ class UsuarioService {
         foto_perfil: null,
         bio: null,
       });
-      await this.itemDoacaoRepository.cancelarItensDisponiveisPorUsuario(id);
+      const itensCancelados = await this.itemDoacaoRepository.cancelarItensDisponiveisPorUsuario(id);
       await this.autenticacaoService.revogarSessoesUsuario(id);
-      return usuario.foto_perfil;
+      return {
+        foto: usuario.foto_perfil,
+        itens: Array.isArray(itensCancelados) ? itensCancelados : [],
+      };
     }, { isolationLevel: "Serializable" });
 
     if (foto) await this.fotoPerfilService.apagarArquivo(foto);
+    if (this.interesseRepository && this.notificacaoService) {
+      for (const item of itens) {
+        await notificarInteressadosDoCancelamento(
+          this.interesseRepository,
+          this.notificacaoService,
+          item.id,
+          item.titulo,
+        );
+      }
+    }
     return { message: "Conta excluída com sucesso." };
   }
 
