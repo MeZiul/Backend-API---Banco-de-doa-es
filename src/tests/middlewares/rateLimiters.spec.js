@@ -19,9 +19,9 @@ describe("ipLivre", () => {
 });
 
 describe("limitesAtivos", () => {
-  it("fica desligado a menos que RATE_LIMIT_ATIVO seja true", () => {
-    expect(limitesAtivos(undefined)).toBe(false);
-    expect(limitesAtivos("false")).toBe(false);
+  it("fica ligado a menos que RATE_LIMIT_ATIVO seja false", () => {
+    expect(limitesAtivos(undefined)).toBe(true);
     expect(limitesAtivos("true")).toBe(true);
+    expect(limitesAtivos("false")).toBe(false);
   });
 });

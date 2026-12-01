@@ -25,6 +25,13 @@ const app = express();
 // Deve ser configurado antes dos rate limiters para que req.ip represente o cliente.
 configureTrustProxy(app);
 
+// O Better Auth lê o IP deste cabeçalho, sempre regravado a partir de req.ip
+// (que só confia no X-Forwarded-For quando a conexão vem do front).
+app.use((req, _res, next) => {
+    req.headers["x-doai-ip"] = req.ip ?? "";
+    next();
+});
+
 // Conexão com o banco de dados.
 DbConnect.conectar()
     .then(() => logger.info('Conexão com o banco de dados estabelecida com sucesso.'))
@@ -46,7 +53,8 @@ app.use(
 // Rate limit geral da API
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 300,
+    // Por visitante: ~5 req/s sustentados, folga para uma turma inteira no mesmo NAT.
+    limit: 5000,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     skip: ignorarLimite,
