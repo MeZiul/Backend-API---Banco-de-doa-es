@@ -26,14 +26,29 @@ CMD ["npm", "start"]
 FROM build AS production-source
 RUN rm -rf -- /node-app/src/tests
 
+# Dependências de produção num estágio próprio. O pull na VM cai em camadas grandes
+# (connection reset no registry), então a imagem leva só o necessário e em pedaços:
+# - sem cache do npm;
+# - sem Prisma CLI/Studio/PGlite e sem o código do Scalar além do bundle de /docs
+#   (scripts/podar-node-modules.mjs segue o package-lock e remove o que o runtime não alcança);
+# - pacotes grandes movidos para /camadas e copiados um a um (camadas menores).
+FROM node:24-alpine AS deps
+WORKDIR /node-app
+COPY package.json package-lock.json scripts/podar-node-modules.mjs ./
+RUN npm ci --omit=dev     && npm cache clean --force     && node podar-node-modules.mjs     && mkdir -p /camadas     && for pacote in @prisma @scalar @img @aws-sdk @smithy; do mv "node_modules/$pacote" /camadas/; done
+
 FROM node:24-alpine AS runtime
 
 ENV NODE_ENV=production
 WORKDIR /node-app
 
-# Instala do lockfile somente dependências de produção em uma árvore limpa.
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+COPY --from=deps /camadas/@prisma ./node_modules/@prisma
+COPY --from=deps /camadas/@scalar ./node_modules/@scalar
+COPY --from=deps /camadas/@img ./node_modules/@img
+COPY --from=deps /camadas/@aws-sdk ./node_modules/@aws-sdk
+COPY --from=deps /camadas/@smithy ./node_modules/@smithy
+COPY --from=deps /node-app/node_modules ./node_modules
 
 # Copia o cliente gerado para a mesma plataforma Alpine/Node da imagem final.
 COPY --from=build /node-app/node_modules/.prisma ./node_modules/.prisma
