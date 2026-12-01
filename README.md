@@ -264,6 +264,74 @@ Os contratos públicos do DoaI foram preservados:
 
 O frontend usa o SDK Better Auth nos endpoints nativos `/api/auth/sign-up/email`, `/api/auth/sign-in/email`, `/api/auth/get-session`, `/api/auth/sign-out`, `/api/auth/request-password-reset` e `/api/auth/reset-password`. A configuração e os hooks da API mantêm as regras de CPF, senha, situação da conta e autorização do domínio. As rotas listadas acima continuam disponíveis para compatibilidade com a coleção Postman.
 
+## Ambiente de testes E2E — Cypress
+
+O projeto disponibiliza um ambiente isolado para testes E2E, evitando interferências nos dados da aplicação principal.
+
+### Configuração do ambiente
+
+| Serviço | Porta | Banco de dados |
+|---|---|---|
+| API principal | 7340 | doai |
+| API de testes | 7341 | doai_test |
+| PostgreSQL principal | 5432 | doai |
+| PostgreSQL de testes | 5433 | doai_test |
+| Frontend | 5173 | — |
+
+### Variáveis de ambiente
+
+Configure no `.env` do backend:
+
+```env
+CYPRESS_USER_PASSWORD=<senha-dos-usuarios-qa>
+CYPRESS_ADMIN_PASSWORD=<senha-do-administrador-qa>
+```
+
+### Inicialização
+
+```bash
+docker compose --profile cypress up -d --build api-test
+docker compose exec api-test npm run seed:cypress
+```
+
+### Usuários de testes
+
+| Usuário | E-mail | Perfil |
+|---|---|---|
+| Denunciante | denunciante@example.test | USUARIO |
+| Denunciado | denunciado@example.test | USUARIO |
+| Doador | doador@example.test | USUARIO |
+| Interessado | interessado@example.test | USUARIO |
+| Administrador | admin@example.test | ADMINISTRADOR |
+
+### Configuração do frontend
+
+Crie o arquivo `cypress.env.json` com base no `cypress.env.example.json`, utilizando as mesmas credenciais configuradas no backend.
+
+Inicialize o frontend apontando para a API de testes:
+
+```bash
+API_INTERNAL_URL=http://localhost:7341 \
+NEXT_PUBLIC_API_URL=http://localhost:7341 \
+DEV_LOGIN_EMAIL="" \
+DEV_LOGIN_SENHA="" \
+npm run dev
+```
+
+### Execução dos testes
+
+```bash
+npx cypress run --browser chrome --spec "cypress/e2e/perfil/pessoa-sintetica.cy.ts,cypress/e2e/perfil/minhas-denuncias.cy.ts"
+```
+
+### Segurança e isolamento
+
+- O seed Cypress somente pode ser executado no banco `doai_test`, mediante autorização explícita.
+- Os limitadores de requisições são desativados exclusivamente no serviço `api-test` para os testes funcionais.
+- Os arquivos contendo credenciais não devem ser versionados.
+- O seed de demonstração é independente do seed Cypress e realiza uma limpeza integral do banco selecionado.
+- Os testes específicos de Rate Limiting devem ser realizados com os limitadores ativos.
+
 ## Compatibilidade de IDs
 
 Novos registros usam UUID. Para não quebrar fixtures e integrações antigas durante a transição, os validators aceitam temporariamente:
