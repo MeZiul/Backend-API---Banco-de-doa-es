@@ -5,23 +5,62 @@ variables:
   IMAGEM_DOCKER_BACKEND: $_IMAGEM_DOCKER_BACKEND
   DOCKER_AUTH_CONFIG: $_DOCKER_AUTH_CONFIG
 
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main")'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "dev"'
+    - when: never
+
 stages:
   - test
   - build
   - deploy
 
-merge-request-test:
-  stage: test
-  image: node:24
+.test-rules:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main")'
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main")'
+
+unit-test:
+  extends: .test-rules
+  stage: test
+  image: node:24
   script:
     - npm ci
     - npm test
 
+integration-test:
+  extends: .test-rules
+  stage: test
+  image: node:24
+  services:
+    - name: postgres:18-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: doai
+    POSTGRES_PASSWORD: doai_ci_test_password
+    POSTGRES_DB: doai_integration_test
+    DATABASE_URL: "postgresql://doai:doai_ci_test_password@postgres:5432/doai_integration_test?schema=public"
+    TEST_DATABASE_URL: "postgresql://doai:doai_ci_test_password@postgres:5432/doai_integration_test?schema=public"
+  script:
+    - npm ci
+    - |
+      for tentativa in 1 2 3 4 5 6 7 8 9 10; do
+        npm run db:migrate:deploy && break
+        [ "$tentativa" -eq 10 ] && exit 1
+        sleep 2
+      done
+    - npm run test:integration
+
 build-docker-backend:
   extends: .template-docker-build
   stage: build
+  needs:
+    - unit-test
+    - integration-test
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
   variables:
@@ -30,7 +69,8 @@ build-docker-backend:
 deploy:
   stage: deploy
   image: alpine:3.23
-  needs: [build-docker-backend]
+  needs:
+    - build-docker-backend
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -43,6 +83,7 @@ deploy:
       : "${_SSH_DEPLOY_DIR:?Configure _SSH_DEPLOY_DIR}"
       umask 077
       ssh_dir=$(mktemp -d)
+      trap 'rm -rf "$ssh_dir"' EXIT
       if [ -f "$SSH_KNOWN_HOSTS" ]; then
         cp "$SSH_KNOWN_HOSTS" "$ssh_dir/known_hosts"
       else
@@ -54,9 +95,57 @@ deploy:
         printf '%s\n' "$_SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/deploy_key"
       fi
       chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
-      # O registry derruba conexões da VM no meio do pull; as camadas já baixadas ficam,
-      # então repetir o pull completa a imagem (ver #225).
+      # O systemd-resolved da VM pode comutar do DNS interno (10.0.10.1) para 1.1.1.1,
+      # fazendo o registry resolver para o IP público (hairpin NAT com connection reset).
+      # Antes de cada tentativa, verificamos a resolução interna e reiniciamos o resolved se preciso.
+      deploy_script=$(cat <<'EOF'
+      set -e
+      IFS= read -r deploy_dir
+      cd -- "$deploy_dir"
+      img=$(docker compose config api 2>/dev/null | awk '/^services:/{s=1;next} s && /^  api:/{a=1;next} a && /^  [^ ]/{exit} a && /^    image:/{print $2; exit}' | tr -d "\"'")
+      case "$img" in
+        */*)
+          reg=${img%%/*}
+          reg=${reg%%:*}
+          ;;
+        *)
+          reg=""
+          ;;
+      esac
+      case "$reg" in
+        *.*) ;;
+        *) reg="registry.fslab.dev" ;;
+      esac
+      baixou=0
+      for tentativa in 1 2 3 4 5; do
+        ip=$(getent ahostsv4 "$reg" 2>/dev/null | awk 'NR==1 {print $1}' || true)
+        case "$ip" in
+          10.*|172.1[6-9].*|172.2[0-9].*|172.3[0-1].*|192.168.*)
+            echo "DNS interno ok: $reg -> $ip"
+            ;;
+          *)
+            echo "DNS de $reg resolveu para '${ip:-vazio}' (nao interno); reiniciando systemd-resolved"
+            sudo -n systemctl restart systemd-resolved || echo "aviso: falha ao reiniciar systemd-resolved"
+            sleep 2
+            ip=$(getent ahostsv4 "$reg" 2>/dev/null | awk 'NR==1 {print $1}' || true)
+            echo "DNS apos reinicio: $reg -> ${ip:-vazio}"
+            ;;
+        esac
+        if docker compose pull api; then
+          baixou=1
+          break
+        fi
+        echo "pull falhou (tentativa $tentativa), repetindo"
+        if [ "$tentativa" -lt 5 ]; then
+          sudo -n systemctl restart systemd-resolved || echo "aviso: falha ao reiniciar systemd-resolved"
+          sleep 10
+        fi
+      done
+      [ "$baixou" = 1 ]
+      docker compose up -d --no-build --wait --wait-timeout 120
+      EOF
+      )
       printf '%s\n' "$_SSH_DEPLOY_DIR" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
         -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
         -o ConnectTimeout=10 -o IdentitiesOnly=yes -i "$ssh_dir/deploy_key" -- "$_SSH_CONNECTION_URL" \
-        'IFS= read -r deploy_dir && cd "$deploy_dir" && for tentativa in 1 2 3 4 5; do docker compose pull && baixou=1 && break; echo "pull falhou (tentativa $tentativa), repetindo"; sleep 15; done && [ "$baixou" = 1 ] && docker compose up -d --wait --wait-timeout 120'
+        "$deploy_script"
