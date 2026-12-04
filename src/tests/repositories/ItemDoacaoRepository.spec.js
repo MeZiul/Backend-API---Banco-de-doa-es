@@ -192,3 +192,39 @@ test("cancelamento da conta só atinge anúncios disponíveis", async () => {
     select: { id: true, titulo: true },
   });
 });
+
+describe("ItemDoacaoRepository - ordem das fotos", () => {
+  function ordemRepository(record) {
+    const repository = new ItemDoacaoRepository();
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: "item" }]),
+      itemDoacao: { findUnique: jest.fn().mockResolvedValue(record) },
+      fotoItemDoacao: { update: jest.fn().mockResolvedValue({}) },
+    };
+    attachClient(repository, { $transaction: callback => callback(tx) });
+    return { repository, tx };
+  }
+  const fotos = [{ id: "f1", ordem: 1 }, { id: "f2", ordem: 2 }];
+
+  test("grava a nova ordem sob lock", async () => {
+    const { repository, tx } = ordemRepository({ id: "item", usuario_id: "owner", status: "DISPONIVEL", fotos });
+    await repository.reordenarFotos("item", ["f2", "f1"], "owner");
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.fotoItemDoacao.update.mock.calls).toEqual([
+      [{ where: { id: "f2" }, data: { ordem: 1 } }],
+      [{ where: { id: "f1" }, data: { ordem: 2 } }],
+    ]);
+  });
+
+  test.each([
+    [{ usuario_id: "other", status: "DISPONIVEL", fotos }, ["f2", "f1"], 403],
+    [{ usuario_id: "owner", status: "RESERVADO", fotos }, ["f2", "f1"], 400],
+    [{ usuario_id: "owner", status: "DISPONIVEL", fotos }, ["f1"], 400],
+    [{ usuario_id: "owner", status: "DISPONIVEL", fotos }, ["f1", "f1"], 400],
+    [{ usuario_id: "owner", status: "DISPONIVEL", fotos }, ["f1", "x"], 400],
+  ])("recusa dono, status ou lista inválidos", async (record, ids, statusCode) => {
+    const { repository, tx } = ordemRepository(record);
+    await expect(repository.reordenarFotos("item", ids, "owner")).rejects.toMatchObject({ statusCode });
+    expect(tx.fotoItemDoacao.update).not.toHaveBeenCalled();
+  });
+});

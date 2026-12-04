@@ -278,7 +278,7 @@ describe("Rotas de Usuario", () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.body.data).toHaveLength(1);
-      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, {});
+      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, {}, expect.objectContaining({ id: expect.any(String) }));
     });
 
     test("ativa paginação com page ou limit e valida status", async () => {
@@ -287,12 +287,19 @@ describe("Rotas de Usuario", () => {
       const rota = `/usuario/${testIds.usuario}/itens`;
       const ok = await request(app).get(rota).query({ page: 2, limit: 1, status: "DOADO" }).set("Authorization", usuarioAuth());
       expect(ok.body.data).toEqual(pagina);
-      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, { page: 2, limit: 1, status: "DOADO" });
+      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, { page: 2, limit: 1, status: "DOADO" }, expect.anything());
       for (const query of [{ limit: 101 }, { page: 0 }, { status: "INVALIDO" }]) {
         const falha = await request(app).get(rota).query(query).set("Authorization", usuarioAuth());
         expect(falha.statusCode).toBe(400);
       }
       expect(mockUsuarioService.listarItens).toHaveBeenCalledTimes(1);
+    });
+
+    test("visitante sem sessão acessa a vitrine pública do perfil", async () => {
+      mockUsuarioService.listarItens.mockResolvedValue([]);
+      const res = await request(app).get(`/usuario/${testIds.usuario}/itens`);
+      expect(res.statusCode).toBe(200);
+      expect(mockUsuarioService.listarItens).toHaveBeenCalledWith(testIds.usuario, {}, undefined);
     });
 
     test("retorna 404 se usuario nao existe", async () => {

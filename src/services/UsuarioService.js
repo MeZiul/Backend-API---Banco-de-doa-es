@@ -3,6 +3,8 @@ import { notificarInteressadosDoCancelamento } from "../utils/helpers/notificati
 import { normalizarCPF, validarCPF } from "../utils/verificarCPF.js";
 
 const VERSAO_TERMOS = "1.0";
+const STATUS_ITENS_PUBLICOS = ["DISPONIVEL", "DOADO"];
+
 class UsuarioService {
   constructor({
     usuarioRepository,
@@ -233,9 +235,10 @@ class UsuarioService {
 
   async buscarPorId(id, actor = null) {
     const usuario = await this.ensureExists(id);
-    if (actor?.perfil === "ADMINISTRADOR" || actor?.id === id) {
+    if (this.podeVerTudo(id, actor)) {
       return usuario;
     }
+    this.ensurePublico(usuario);
     return {
       id: usuario._id,
       nome: usuario.nome,
@@ -251,19 +254,36 @@ class UsuarioService {
     };
   }
 
-  async listarItens(id, filtros) {
-    await this.ensureExists(id);
-    return this.itemDoacaoRepository.listarPorUsuario(id, filtros);
+  async listarItens(id, filtros = {}, actor = null) {
+    const usuario = await this.ensureExists(id);
+    if (this.podeVerTudo(id, actor)) {
+      return this.itemDoacaoRepository.listarPorUsuario(id, filtros);
+    }
+    this.ensurePublico(usuario);
+    // Visitantes só veem o que já é público: anúncios disponíveis e doações concluídas.
+    const publicos = STATUS_ITENS_PUBLICOS.includes(filtros.status) ? [filtros.status] : STATUS_ITENS_PUBLICOS;
+    return this.itemDoacaoRepository.listarPorUsuario(id, { ...filtros, status: publicos });
   }
 
   async listarAvaliacoes(id, actor = null) {
-    await this.ensureExists(id);
+    const usuario = await this.ensureExists(id);
+    if (!this.podeVerTudo(id, actor)) this.ensurePublico(usuario);
     return this.avaliacaoRepository.listar({
       filtros: { avaliado_id: id },
       page: 1,
       limit: 20,
     });
   }
+  podeVerTudo(id, actor) {
+    return actor?.perfil === "ADMINISTRADOR" || String(actor?.id ?? "") === String(id);
+  }
+
+  ensurePublico(usuario) {
+    if (usuario.situacao === "INATIVO") {
+      throw new CustomError({ statusCode: 404, customMessage: "Usuário não encontrado." });
+    }
+  }
+
   async ensureExists(id) {
     const usuario = await this.repository.buscarPorId(id);
     if (!usuario) {

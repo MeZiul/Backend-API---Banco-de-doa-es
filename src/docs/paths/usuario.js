@@ -76,11 +76,11 @@ Regras de negócio:
       description: `Retorna os dados de um usuário específico.
 
 Regras de negócio:
-- A rota exige autenticação.
+- A autenticação é opcional: visitantes também consultam o perfil público.
 - Administradores e o próprio usuário recebem todos os campos.
-- Outros usuários recebem uma versão limitada sem os campos ( senha, email, CPF e telefone).
-- Caso o usuário não exista, retorna erro apropriado.`,
-      security: [{ bearerAuth: [] }],
+- Demais pessoas recebem uma versão pública, sem e-mail, CPF e telefone.
+- Contas inativas não aparecem para visitantes (404).`,
+      security: [{}, { bearerAuth: [] }],
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "string" } },
       ],
@@ -196,9 +196,10 @@ Regras de negócio:
       description: `Retorna os itens de doação cadastrados por um usuário específico.
 
 Regras de negócio:
-- A rota exige autenticação.
+- A autenticação é opcional.
+- O próprio usuário e administradores veem todos os status; demais pessoas veem só DISPONIVEL e DOADO.
 - Sem page ou limit, data é um array de até 200 itens. Com qualquer um desses parâmetros, data é uma página de itens.`,
-      security: [{ bearerAuth: [] }],
+      security: [{}, { bearerAuth: [] }],
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "string" } },
         { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "Ativa a paginação. Padrão 1 no modo paginado." },
@@ -221,9 +222,9 @@ Regras de negócio:
       description: `Retorna as avaliações que um usuário recebeu (onde ele é o avaliado).
 
 Regras de negócio:
-- A rota exige autenticação.
+- A autenticação é opcional: as avaliações recebidas fazem parte do perfil público.
 - Caso o usuário não exista, retorna erro apropriado.`,
-      security: [{ bearerAuth: [] }],
+      security: [{}, { bearerAuth: [] }],
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "string" } },
       ],

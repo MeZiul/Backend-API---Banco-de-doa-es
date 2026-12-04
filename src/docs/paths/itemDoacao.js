@@ -256,6 +256,57 @@ Regras de negócio:
             },
         },
     },
+    "/itemdoacao/{id}/fotos/ordem": {
+        patch: {
+            tags: ["Itens de Doação"],
+            summary: "Reordenar as fotos do item",
+            description: `Define a ordem de exibição das fotos de um anúncio.
+
+Regras de negócio:
+- Apenas o doador pode reordenar, e só enquanto o item está disponível.
+- A lista deve conter todas as fotos do item, sem repetir; a primeira vira a capa.`,
+            security: [{ bearerAuth: [] }],
+            parameters: [
+                { name: "id", in: "path", required: true, schema: { type: "string" }, description: "ID do item" },
+            ],
+            requestBody: {
+                required: true,
+                content: {
+                    "application/json": {
+                        schema: {
+                            type: "object",
+                            properties: {
+                                fotos: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5, description: "IDs das fotos na nova ordem" },
+                            },
+                            required: ["fotos"],
+                        },
+                    },
+                },
+            },
+            responses: {
+                200: {
+                    description: "Ordem atualizada",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    mensagem: { type: "string", example: "Ordem das fotos atualizada." },
+                                    fotos: { type: "array", items: { $ref: "#/components/schemas/ItemDoacaoFotoObj" } },
+                                },
+                            },
+                        },
+                    },
+                },
+                400: commonResponses[400](),
+                401: commonResponses[401](),
+                403: commonResponses[403](),
+                404: commonResponses[404](),
+                498: commonResponses[498](),
+                500: commonResponses[500](),
+            },
+        },
+    },
     "/itemdoacao/{id}/fotos/{fotoId}": {
         delete: {
             tags: ["Itens de Doação"],

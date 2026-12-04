@@ -64,9 +64,9 @@ describe("Scalar local e contrato OpenAPI", () => {
     expect(res.headers["content-security-policy"]).not.toContain("nonce-");
     const spec = res.body;
     expect(spec.openapi).toBe("3.0.0");
-    expect(Object.keys(spec.paths)).toHaveLength(67);
+    expect(Object.keys(spec.paths)).toHaveLength(68);
     const documented = Object.entries(spec.paths).flatMap(([path, methods]) => Object.keys(methods).map(method => `${method} ${path}`));
-    expect(documented).toHaveLength(90);
+    expect(documented).toHaveLength(91);
     expect(documented).toContain("patch /perfil/completar-cadastro");
     const registered = walkRoutes(app.router.stack).filter(domainOperation);
     expect(documented.filter(domainOperation).sort()).toEqual([...new Set(registered)].sort());

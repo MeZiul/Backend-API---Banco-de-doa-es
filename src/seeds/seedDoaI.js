@@ -71,16 +71,16 @@ function sameId(a, b) {
 // 1) CATEGORIAS
 // ─────────────────────────────────────────────────────────────────────────────
 const CATEGORIAS_DATA = [
-  { nome: "Roupas e Acessorios", ordem: 1, ativo: true, descricao: "Roupas, calcados e acessorios em geral" },
-  { nome: "Alimentos", ordem: 2, ativo: true, descricao: "Alimentos nao pereciveis e cestas basicas" },
-  { nome: "Moveis", ordem: 3, ativo: true, descricao: "Moveis e utensilios para casa" },
-  { nome: "Eletronicos", ordem: 4, ativo: true, descricao: "Computadores, celulares e eletronicos em geral" },
-  { nome: "Brinquedos", ordem: 5, ativo: true, descricao: "Brinquedos e jogos infantis" },
-  { nome: "Livros e Materiais Educativos", ordem: 6, ativo: true, descricao: "Livros, revistas e materiais escolares" },
-  { nome: "Utensilios Domesticos", ordem: 7, ativo: true, descricao: "Panelas, pratos e utensilios de cozinha" },
-  { nome: "Higiene e Beleza", ordem: 8, ativo: true, descricao: "Produtos de higiene pessoal e beleza" },
-  { nome: "Calcados", ordem: 9, ativo: true, descricao: "Sapatos, tenis e sandalias" },
-  { nome: "Outros", ordem: 10, ativo: false, descricao: "Itens que nao se encaixam nas demais categorias" },
+  { nome: "Roupas e Acessorios", icone: "shirt", ordem: 1, ativo: true, descricao: "Roupas, calcados e acessorios em geral" },
+  { nome: "Alimentos", icone: "apple", ordem: 2, ativo: true, descricao: "Alimentos nao pereciveis e cestas basicas" },
+  { nome: "Moveis", icone: "armchair", ordem: 3, ativo: true, descricao: "Moveis e utensilios para casa" },
+  { nome: "Eletronicos", icone: "monitor", ordem: 4, ativo: true, descricao: "Computadores, celulares e eletronicos em geral" },
+  { nome: "Brinquedos", icone: "toy-brick", ordem: 5, ativo: true, descricao: "Brinquedos e jogos infantis" },
+  { nome: "Livros e Materiais Educativos", icone: "book-open", ordem: 6, ativo: true, descricao: "Livros, revistas e materiais escolares" },
+  { nome: "Utensilios Domesticos", icone: "cooking-pot", ordem: 7, ativo: true, descricao: "Panelas, pratos e utensilios de cozinha" },
+  { nome: "Higiene e Beleza", icone: "sparkles", ordem: 8, ativo: true, descricao: "Produtos de higiene pessoal e beleza" },
+  { nome: "Calcados", icone: "footprints", ordem: 9, ativo: true, descricao: "Sapatos, tenis e sandalias" },
+  { nome: "Outros", icone: "package", ordem: 10, ativo: false, descricao: "Itens que nao se encaixam nas demais categorias" },
 ];
 
 async function seedCategorias() {
