@@ -101,10 +101,17 @@ deploy:
       deploy_script=$(cat <<'EOF'
       set -e
       IFS= read -r deploy_dir
-      cd "$deploy_dir"
-      img=$(docker compose config --images api | head -n 1)
-      reg=${img%%/*}
-      reg=${reg%%:*}
+      cd -- "$deploy_dir"
+      img=$(docker compose config api 2>/dev/null | awk '/^services:/{s=1;next} s && /^  api:/{a=1;next} a && /^  [^ ]/{exit} a && /^    image:/{print $2; exit}' | tr -d "\"'")
+      case "$img" in
+        */*)
+          reg=${img%%/*}
+          reg=${reg%%:*}
+          ;;
+        *)
+          reg=""
+          ;;
+      esac
       case "$reg" in
         *.*) ;;
         *) reg="registry.fslab.dev" ;;
@@ -118,7 +125,7 @@ deploy:
             ;;
           *)
             echo "DNS de $reg resolveu para '${ip:-vazio}' (nao interno); reiniciando systemd-resolved"
-            sudo -n systemctl restart systemd-resolved 2>/dev/null || true
+            sudo -n systemctl restart systemd-resolved || echo "aviso: falha ao reiniciar systemd-resolved"
             sleep 2
             ip=$(getent ahostsv4 "$reg" 2>/dev/null | awk 'NR==1 {print $1}' || true)
             echo "DNS apos reinicio: $reg -> ${ip:-vazio}"
@@ -130,7 +137,7 @@ deploy:
         fi
         echo "pull falhou (tentativa $tentativa), repetindo"
         if [ "$tentativa" -lt 5 ]; then
-          sudo -n systemctl restart systemd-resolved 2>/dev/null || true
+          sudo -n systemctl restart systemd-resolved || echo "aviso: falha ao reiniciar systemd-resolved"
           sleep 10
         fi
       done
