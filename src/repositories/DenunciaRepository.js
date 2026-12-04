@@ -174,9 +174,9 @@ class DenunciaRepository extends BaseRepository {
       limit,
       sort: { data_denuncia: -1 },
       populate: [
-        { path: "denunciante_id", select: `nome cidade uf situacao${email}` },
+        { path: "denunciante_id", select: `nome cidade uf situacao foto_perfil${email}` },
         { path: "alvo_item_id", select: "titulo status cidade uf usuario_id condicao_item fotos categoria" },
-        { path: "alvo_usuario_id", select: `nome cidade uf situacao${email}` },
+        { path: "alvo_usuario_id", select: `nome cidade uf situacao foto_perfil${email}` },
         { path: "admin_id", select: `nome${email}` },
       ],
     });

@@ -154,7 +154,7 @@ class ItemDoacaoRepository extends BaseRepository {
       sort: ItemDoacaoFilterBuilder.construirOrdenacao(ordenacao),
       populate: [
         { path: "categoria_id", select: "nome descricao icone" },
-        { path: "usuario_id", select: "nome email cidade uf situacao" },
+        { path: "usuario_id", select: "nome email cidade uf situacao foto_perfil" },
       ],
     });
   }
