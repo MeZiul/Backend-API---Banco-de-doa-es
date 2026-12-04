@@ -230,6 +230,8 @@ class InteresseRepository extends BaseRepository {
             status: true,
             cidade: true,
             uf: true,
+            condicao_item: true,
+            categoria: { select: { id: true, nome: true, icone: true } },
             total_interesses: true,
             fotos: {
               select: {

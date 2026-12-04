@@ -21,6 +21,7 @@ const ALVO_INCLUDE = {
       email: true,
       perfil: true,
       situacao: true,
+      foto_perfil: true,
     },
   },
   alvo_item: {
@@ -28,6 +29,7 @@ const ALVO_INCLUDE = {
       id: true,
       titulo: true,
       status: true,
+      fotos: { select: { id: true, url: true, ordem: true }, orderBy: { ordem: "asc" }, take: 1 },
     },
   },
   alvo_denuncia: {
@@ -187,7 +189,7 @@ class AdministracaoRepository extends BaseRepository {
       limit,
       sort: { data_acao: -1 },
       populate: [
-        { path: "administrador_id", select: "nome email perfil situacao" },
+        { path: "administrador_id", select: "nome email perfil situacao foto_perfil" },
       ],
       include: ALVO_INCLUDE,
     });

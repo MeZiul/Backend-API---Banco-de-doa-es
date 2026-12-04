@@ -99,7 +99,7 @@ class UsuarioController {
     try {
       UsuarioIdSchema.parse(req.params.id);
       const filtros = itensDoUsuarioQuerySchema.parse(req.query ?? {});
-      const data = await usuarioService.listarItens(req.params.id, filtros);
+      const data = await usuarioService.listarItens(req.params.id, filtros, req.user);
       return CommonResponse.success(res, data);
     } catch (e) {
       next(e);
@@ -109,7 +109,7 @@ class UsuarioController {
   listarAvaliacoes = async (req, res, next) => {
     try {
       UsuarioIdSchema.parse(req.params.id);
-      const data = await usuarioService.listarAvaliacoes(req.params.id);
+      const data = await usuarioService.listarAvaliacoes(req.params.id, req.user);
       return CommonResponse.success(res, data);
     } catch (e) {
       next(e);

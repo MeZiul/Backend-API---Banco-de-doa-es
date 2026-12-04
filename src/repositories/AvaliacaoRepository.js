@@ -111,8 +111,8 @@ class AvaliacaoRepository extends BaseRepository {
       limit,
       sort: { data_avaliacao: -1 },
       populate: [
-        { path: "avaliador_id", select: "nome" },
-        { path: "avaliado_id", select: "nome" },
+        { path: "avaliador_id", select: "nome foto_perfil" },
+        { path: "avaliado_id", select: "nome foto_perfil" },
         { path: "item_id", select: "titulo" },
       ],
     });

@@ -61,7 +61,11 @@ class DenunciaRepository extends BaseRepository {
           select: { id: true, nome: true, cidade: true, uf: true, situacao: true },
         },
         alvo_item: {
-          select: { id: true, titulo: true, status: true, cidade: true, uf: true, usuario_id: true },
+          select: {
+            id: true, titulo: true, status: true, cidade: true, uf: true, usuario_id: true, condicao_item: true,
+            categoria: { select: { id: true, nome: true, icone: true } },
+            fotos: { select: { id: true, url: true, ordem: true }, orderBy: { ordem: "asc" }, take: 1 },
+          },
         },
         alvo_usuario: {
           select: { id: true, nome: true, cidade: true, uf: true, situacao: true },
@@ -170,9 +174,9 @@ class DenunciaRepository extends BaseRepository {
       limit,
       sort: { data_denuncia: -1 },
       populate: [
-        { path: "denunciante_id", select: `nome cidade uf situacao${email}` },
-        { path: "alvo_item_id", select: "titulo status cidade uf usuario_id" },
-        { path: "alvo_usuario_id", select: `nome cidade uf situacao${email}` },
+        { path: "denunciante_id", select: `nome cidade uf situacao foto_perfil${email}` },
+        { path: "alvo_item_id", select: "titulo status cidade uf usuario_id condicao_item fotos categoria" },
+        { path: "alvo_usuario_id", select: `nome cidade uf situacao foto_perfil${email}` },
         { path: "admin_id", select: `nome${email}` },
       ],
     });

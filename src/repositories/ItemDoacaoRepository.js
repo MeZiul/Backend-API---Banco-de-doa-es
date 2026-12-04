@@ -124,7 +124,7 @@ class ItemDoacaoRepository extends BaseRepository {
       select:
         "titulo cidade uf condicao_item data_cadastro status fotos usuario_id categoria_id",
       populate: [
-        { path: "categoria_id", select: "nome" },
+        { path: "categoria_id", select: "nome icone" },
         { path: "usuario_id", select: "nome cidade media_avaliacoes" },
       ],
       sort: ItemDoacaoFilterBuilder.construirOrdenacao(ordenacao),
@@ -153,8 +153,8 @@ class ItemDoacaoRepository extends BaseRepository {
       select: ADMIN_ITEM_SELECT,
       sort: ItemDoacaoFilterBuilder.construirOrdenacao(ordenacao),
       populate: [
-        { path: "categoria_id", select: "nome descricao" },
-        { path: "usuario_id", select: "nome email cidade uf situacao" },
+        { path: "categoria_id", select: "nome descricao icone" },
+        { path: "usuario_id", select: "nome email cidade uf situacao foto_perfil" },
       ],
     });
   }
@@ -165,14 +165,18 @@ class ItemDoacaoRepository extends BaseRepository {
         where: { id: String(id) },
         include: {
           ...DEFAULT_INCLUDE,
-          categoria: { select: { id: true, nome: true, descricao: true } },
+          categoria: { select: { id: true, nome: true, descricao: true, icone: true } },
           usuario: {
             select: {
               id: true,
               nome: true,
               cidade: true,
               uf: true,
+              foto_perfil: true,
               media_avaliacoes: true,
+              total_avaliacoes: true,
+              total_doacoes: true,
+              data_cadastro: true,
             },
           },
         },
@@ -230,6 +234,40 @@ class ItemDoacaoRepository extends BaseRepository {
     }
   }
 
+  async reordenarFotos(idItem, idsFotos, usuarioId) {
+    try {
+      return await this.withTransaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "ItemDoacao" WHERE id = ${String(idItem)} FOR UPDATE`;
+        const existing = await tx.itemDoacao.findUnique({
+          where: { id: String(idItem) },
+          include: DEFAULT_INCLUDE,
+        });
+        if (!existing) return null;
+        if (String(existing.usuario_id) !== String(usuarioId)) {
+          throw new CustomError({ statusCode: 403, customMessage: "Acesso negado." });
+        }
+        if (existing.status !== "DISPONIVEL") {
+          throw new CustomError({ statusCode: 400, customMessage: `Não é possível alterar imagens. Status atual: ${existing.status}.` });
+        }
+        const atuais = new Set(existing.fotos.map((foto) => foto.id));
+        const recebidos = new Set(idsFotos);
+        if (recebidos.size !== idsFotos.length || recebidos.size !== atuais.size || idsFotos.some((id) => !atuais.has(id))) {
+          throw new CustomError({ statusCode: 400, customMessage: "Envie todas as fotos do anúncio, sem repetir, na nova ordem." });
+        }
+        for (const [index, id] of idsFotos.entries()) {
+          await tx.fotoItemDoacao.update({ where: { id }, data: { ordem: index + 1 } });
+        }
+        const record = await tx.itemDoacao.findUnique({
+          where: { id: String(idItem) },
+          include: DEFAULT_INCLUDE,
+        });
+        return this.mapRecord(record);
+      });
+    } catch (error) {
+      throw mapPrismaErrorToLegacy(error);
+    }
+  }
+
   async removerFoto(idItem, idFoto) {
     return this.withTransaction(async (tx) => {
       const existing = await tx.itemDoacao.findUnique({
@@ -262,8 +300,11 @@ class ItemDoacaoRepository extends BaseRepository {
   }
 
   async listarPorUsuario(usuarioId, { page, limit, status } = {}) {
-    const where = { usuario_id: usuarioId, ...(status ? { status } : {}) };
-    const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true } } };
+    const where = {
+      usuario_id: usuarioId,
+      ...(Array.isArray(status) ? { status: { in: status } } : status ? { status } : {}),
+    };
+    const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true, icone: true } } };
     const sort = { data_cadastro: -1, id: 1 };
     if (page !== undefined || limit !== undefined) {
       return this.listarComPaginacao(where, { page: page ?? 1, limit: limit ?? 20, include, sort });
@@ -281,7 +322,7 @@ class ItemDoacaoRepository extends BaseRepository {
   async listarResumoPorUsuario(usuarioId, limit = 10) {
     const records = await this.delegate.findMany({
       where: { usuario_id: usuarioId },
-      include: { categoria: { select: { id: true, nome: true } } },
+      include: { categoria: { select: { id: true, nome: true, icone: true } } },
       orderBy: { data_cadastro: "desc" },
       take: limit,
     });
