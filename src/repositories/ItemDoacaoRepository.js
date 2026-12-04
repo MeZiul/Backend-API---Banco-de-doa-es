@@ -124,7 +124,7 @@ class ItemDoacaoRepository extends BaseRepository {
       select:
         "titulo cidade uf condicao_item data_cadastro status fotos usuario_id categoria_id",
       populate: [
-        { path: "categoria_id", select: "nome" },
+        { path: "categoria_id", select: "nome icone" },
         { path: "usuario_id", select: "nome cidade media_avaliacoes" },
       ],
       sort: ItemDoacaoFilterBuilder.construirOrdenacao(ordenacao),
@@ -153,7 +153,7 @@ class ItemDoacaoRepository extends BaseRepository {
       select: ADMIN_ITEM_SELECT,
       sort: ItemDoacaoFilterBuilder.construirOrdenacao(ordenacao),
       populate: [
-        { path: "categoria_id", select: "nome descricao" },
+        { path: "categoria_id", select: "nome descricao icone" },
         { path: "usuario_id", select: "nome email cidade uf situacao" },
       ],
     });
@@ -304,7 +304,7 @@ class ItemDoacaoRepository extends BaseRepository {
       usuario_id: usuarioId,
       ...(Array.isArray(status) ? { status: { in: status } } : status ? { status } : {}),
     };
-    const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true } } };
+    const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true, icone: true } } };
     const sort = { data_cadastro: -1, id: 1 };
     if (page !== undefined || limit !== undefined) {
       return this.listarComPaginacao(where, { page: page ?? 1, limit: limit ?? 20, include, sort });
@@ -322,7 +322,7 @@ class ItemDoacaoRepository extends BaseRepository {
   async listarResumoPorUsuario(usuarioId, limit = 10) {
     const records = await this.delegate.findMany({
       where: { usuario_id: usuarioId },
-      include: { categoria: { select: { id: true, nome: true } } },
+      include: { categoria: { select: { id: true, nome: true, icone: true } } },
       orderBy: { data_cadastro: "desc" },
       take: limit,
     });
