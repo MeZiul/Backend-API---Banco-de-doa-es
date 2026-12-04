@@ -89,10 +89,15 @@ describe("Item images: untrusted bytes and compensation", () => {
         repository.buscarPorId.mockResolvedValue({ usuario_id: "owner", status: "DISPONIVEL", fotos: Array(5).fill({}) });
         await expect(service.adicionarFotos("item", [image()], "owner")).rejects.toMatchObject({ statusCode: 400 });
     });
+    test("removing a photo is blocked once the ad is no longer available", async () => {
+        repository.buscarPorId.mockResolvedValue({ usuario_id: "owner", status: "RESERVADO", fotos: [{ _id: "photo", url: "/uploads/itens/abcdef.png" }] });
+        await expect(service.removerFoto("item", "photo", "owner")).rejects.toMatchObject({ statusCode: 400 });
+        expect(repository.atualizar).not.toHaveBeenCalled();
+    });
     test("exact matching prevents partial filename deletion and database failure preserves file", async () => {
         await fs.mkdir(service.directory);
         await fs.writeFile(path.join(service.directory, "abcdef.png"), png);
-        repository.buscarPorId.mockResolvedValue({ usuario_id: "owner", fotos: [{ _id: "photo", url: "/uploads/itens/abcdef.png" }] });
+        repository.buscarPorId.mockResolvedValue({ usuario_id: "owner", status: "DISPONIVEL", fotos: [{ _id: "photo", url: "/uploads/itens/abcdef.png" }] });
         await expect(service.removerFoto("item", "abc", "owner")).rejects.toMatchObject({ statusCode: 404 });
         repository.atualizar.mockRejectedValue(new Error("database failure"));
         await expect(service.removerFoto("item", "photo", "owner")).rejects.toThrow("database failure");
@@ -211,6 +216,7 @@ describe("Item images: S3 bucket storage", () => {
     test("removes S3 object by photo id or filename and preserves object if DB removal fails", async () => {
         repository.buscarPorId.mockResolvedValue({
             usuario_id: "owner",
+            status: "DISPONIVEL",
             fotos: [{ _id: "photo-1", url: `${publicUrl}/itens/abcdef1234.png` }],
         });
 
@@ -234,12 +240,14 @@ describe("Item images: S3 bucket storage", () => {
     test("rejects foreign S3 URL or path traversal on removerFoto", async () => {
         repository.buscarPorId.mockResolvedValue({
             usuario_id: "owner",
+            status: "DISPONIVEL",
             fotos: [{ _id: "photo-bad", url: "https://other-bucket.example/itens/evil.png" }],
         });
         await expect(s3Service.removerFoto("item", "photo-bad", "owner")).rejects.toMatchObject({ statusCode: 400 });
 
         repository.buscarPorId.mockResolvedValue({
             usuario_id: "owner",
+            status: "DISPONIVEL",
             fotos: [{ _id: "photo-trav", url: `${publicUrl}/itens/../secret.png` }],
         });
         await expect(s3Service.removerFoto("item", "photo-trav", "owner")).rejects.toMatchObject({ statusCode: 400 });
@@ -270,6 +278,7 @@ describe("Item images: S3 bucket storage", () => {
         const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
         repository.buscarPorId.mockResolvedValue({
             usuario_id: "owner",
+            status: "DISPONIVEL",
             fotos: [{ _id: "photo-1", url: `${publicUrl}/itens/abcdef1234.png` }],
         });
         s3Client.send.mockRejectedValueOnce(new Error("S3 delete timeout"));

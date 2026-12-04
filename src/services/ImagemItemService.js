@@ -125,6 +125,10 @@ export class ImagemItemService {
         const item = await this.repository.buscarPorId(idItem);
         if (!item) throw new CustomError({ statusCode: 404, customMessage: "Item não encontrado." });
         if (String(item.usuario_id) !== String(usuarioId)) throw new CustomError({ statusCode: 403, customMessage: "Acesso negado." });
+        // Same rule as adding and reordering: photos only change while the ad is available.
+        if (item.status !== "DISPONIVEL") {
+            throw new CustomError({ statusCode: 400, customMessage: `Não é possível alterar imagens. Status atual: ${item.status}.` });
+        }
         const s3 = this._getS3();
         const s3Prefix = s3 ? `${s3.publicUrl}/itens/` : null;
         const foto = item.fotos.find(f => String(f._id ?? f.id) === String(fotoId) ||
