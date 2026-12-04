@@ -4,7 +4,7 @@ export { CategoriaIdSchema, CategoriaQuerySchema } from "./querys/CategoriaQuery
 const CategoriaSchema = z.object({
   nome:      z.string().min(2, "Nome deve ter no mínimo 2 caracteres."),
   descricao: z.string().optional(),
-  icone:     z.string().optional(),
+  icone:     z.string().regex(/^[a-z0-9-]{1,40}$/, "Ícone inválido.").optional(),
   ativo:     z.boolean().default(true),
   ordem:     z.number().int().min(0).default(0),
 });

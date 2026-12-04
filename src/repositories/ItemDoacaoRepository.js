@@ -165,14 +165,18 @@ class ItemDoacaoRepository extends BaseRepository {
         where: { id: String(id) },
         include: {
           ...DEFAULT_INCLUDE,
-          categoria: { select: { id: true, nome: true, descricao: true } },
+          categoria: { select: { id: true, nome: true, descricao: true, icone: true } },
           usuario: {
             select: {
               id: true,
               nome: true,
               cidade: true,
               uf: true,
+              foto_perfil: true,
               media_avaliacoes: true,
+              total_avaliacoes: true,
+              total_doacoes: true,
+              data_cadastro: true,
             },
           },
         },
@@ -230,6 +234,40 @@ class ItemDoacaoRepository extends BaseRepository {
     }
   }
 
+  async reordenarFotos(idItem, idsFotos, usuarioId) {
+    try {
+      return await this.withTransaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "ItemDoacao" WHERE id = ${String(idItem)} FOR UPDATE`;
+        const existing = await tx.itemDoacao.findUnique({
+          where: { id: String(idItem) },
+          include: DEFAULT_INCLUDE,
+        });
+        if (!existing) return null;
+        if (String(existing.usuario_id) !== String(usuarioId)) {
+          throw new CustomError({ statusCode: 403, customMessage: "Acesso negado." });
+        }
+        if (existing.status !== "DISPONIVEL") {
+          throw new CustomError({ statusCode: 400, customMessage: `Não é possível alterar imagens. Status atual: ${existing.status}.` });
+        }
+        const atuais = new Set(existing.fotos.map((foto) => foto.id));
+        const recebidos = new Set(idsFotos);
+        if (recebidos.size !== idsFotos.length || recebidos.size !== atuais.size || idsFotos.some((id) => !atuais.has(id))) {
+          throw new CustomError({ statusCode: 400, customMessage: "Envie todas as fotos do anúncio, sem repetir, na nova ordem." });
+        }
+        for (const [index, id] of idsFotos.entries()) {
+          await tx.fotoItemDoacao.update({ where: { id }, data: { ordem: index + 1 } });
+        }
+        const record = await tx.itemDoacao.findUnique({
+          where: { id: String(idItem) },
+          include: DEFAULT_INCLUDE,
+        });
+        return this.mapRecord(record);
+      });
+    } catch (error) {
+      throw mapPrismaErrorToLegacy(error);
+    }
+  }
+
   async removerFoto(idItem, idFoto) {
     return this.withTransaction(async (tx) => {
       const existing = await tx.itemDoacao.findUnique({
@@ -262,7 +300,10 @@ class ItemDoacaoRepository extends BaseRepository {
   }
 
   async listarPorUsuario(usuarioId, { page, limit, status } = {}) {
-    const where = { usuario_id: usuarioId, ...(status ? { status } : {}) };
+    const where = {
+      usuario_id: usuarioId,
+      ...(Array.isArray(status) ? { status: { in: status } } : status ? { status } : {}),
+    };
     const include = { ...DEFAULT_INCLUDE, categoria: { select: { id: true, nome: true } } };
     const sort = { data_cadastro: -1, id: 1 };
     if (page !== undefined || limit !== undefined) {

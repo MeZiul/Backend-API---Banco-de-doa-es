@@ -449,10 +449,10 @@ describe("UsuarioService.listarItens / listarAvaliacoes", () => {
       { _id: "item1", titulo: "Sofa" },
     ]);
 
-    const resultado = await service.listarItens("123");
+    const resultado = await service.listarItens("123", {}, { id: "123", perfil: "USUARIO" });
 
     expect(resultado).toHaveLength(1);
-    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith("123", undefined);
+    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith("123", {});
   });
 
   test("listarItens deve lancar 404 se usuario nao existe", async () => {
@@ -663,5 +663,35 @@ describe("UsuarioService.completarCadastro", () => {
 
     await expect(service.completarCadastro(usuarioId, dados)
     ).rejects.toBe(erro);
+  });
+});
+describe("UsuarioService perfil público", () => {
+  const id = "507f1f77bcf86cd799439011";
+
+  test("visitante só vê anúncios disponíveis e doados", async () => {
+    mockUsuarioRepository.buscarPorId.mockResolvedValue({ _id: id, situacao: "ATIVO" });
+    mockItemDoacaoRepository.listarPorUsuario.mockResolvedValue([]);
+    await service.listarItens(id, {}, null);
+    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith(id, { status: ["DISPONIVEL", "DOADO"] });
+  });
+
+  test("visitante pedindo status privado recebe só os públicos", async () => {
+    mockUsuarioRepository.buscarPorId.mockResolvedValue({ _id: id, situacao: "ATIVO" });
+    mockItemDoacaoRepository.listarPorUsuario.mockResolvedValue([]);
+    await service.listarItens(id, { status: "RESERVADO" }, { id: "outro", perfil: "USUARIO" });
+    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith(id, { status: ["DISPONIVEL", "DOADO"] });
+  });
+
+  test("dono vê todos os próprios anúncios", async () => {
+    mockUsuarioRepository.buscarPorId.mockResolvedValue({ _id: id, situacao: "ATIVO" });
+    mockItemDoacaoRepository.listarPorUsuario.mockResolvedValue([]);
+    await service.listarItens(id, { status: "RESERVADO" }, { id, perfil: "USUARIO" });
+    expect(mockItemDoacaoRepository.listarPorUsuario).toHaveBeenCalledWith(id, { status: "RESERVADO" });
+  });
+
+  test("conta inativa não aparece para visitante", async () => {
+    mockUsuarioRepository.buscarPorId.mockResolvedValue({ _id: id, situacao: "INATIVO" });
+    await expect(service.buscarPorId(id, null)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.listarAvaliacoes(id, null)).rejects.toMatchObject({ statusCode: 404 });
   });
 });

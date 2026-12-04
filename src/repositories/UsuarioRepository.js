@@ -17,12 +17,12 @@ const ADMIN_LIST_SELECT = [
   "total_avaliacoes",
   "total_doacoes",
   "data_cadastro",
+  "foto_perfil",
 ].join(" ");
 
 const ADMIN_DETAIL_SELECT = [
   ADMIN_LIST_SELECT,
   "telefone",
-  "foto_perfil",
   "bio",
   "motivo_suspensao",
   "suspensao_ate",

@@ -115,6 +115,12 @@ export class ImagemItemService {
         }
     }
 
+    async reordenarFotos(idItem, idsFotos, usuarioId) {
+        const atualizado = await this.repository.reordenarFotos(idItem, idsFotos.map(String), usuarioId);
+        if (!atualizado) throw new CustomError({ statusCode: 404, customMessage: "Item não encontrado." });
+        return atualizado;
+    }
+
     async removerFoto(idItem, fotoId, usuarioId) {
         const item = await this.repository.buscarPorId(idItem);
         if (!item) throw new CustomError({ statusCode: 404, customMessage: "Item não encontrado." });

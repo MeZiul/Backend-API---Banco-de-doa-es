@@ -9,6 +9,7 @@ import { validate } from "../middlewares/validateMiddleware.js";
 import { itemDoacaoSchema } from "../utils/validators/schemas/zod/ItemDoacaoSchema.js";
 import { itemDoacaoQuerySchema } from "../utils/validators/schemas/zod/querys/ItemDoacaoQuerySchema.js";
 import { cancelarItemSchema } from "../utils/validators/schemas/zod/CancelarItemSchema.js";
+import { ordemFotosSchema } from "../utils/validators/schemas/zod/OrdemFotosSchema.js";
 import EnsureCompleteRegistrationMiddleware from "../middlewares/EnsureCompleteRegistrationMiddleware.js";
 
 const router = express.Router();
@@ -35,6 +36,9 @@ router
 
     .post("/itemdoacao/:id/fotos", ...activeUserOnly, uploadFotos.array("fotos", 5),
         asyncWrapper(ImagemItemController.upload))
+
+    .patch("/itemdoacao/:id/fotos/ordem", ...activeUserOnly, validate(ordemFotosSchema, "body"),
+        asyncWrapper(ImagemItemController.reordenar))
 
     .delete("/itemdoacao/:id/fotos/:fotoId", ...activeUserOnly, asyncWrapper(ImagemItemController.deletar))
 

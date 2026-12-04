@@ -35,6 +35,26 @@ class ImagemItemController {
     }
   };
 
+  reordenar = async (req, res) => {
+    try {
+      const itemAtualizado = await ImagemItemService.reordenarFotos(
+        req.params.id,
+        req.body.fotos,
+        req.user.id,
+      );
+      return res.status(200).json({
+        mensagem: "Ordem das fotos atualizada.",
+        fotos: itemAtualizado.fotos,
+      });
+    } catch (error) {
+      if (error instanceof CustomError) {
+        return res.status(error.statusCode).json({ erro: error.customMessage });
+      }
+      console.error("Erro ao reordenar imagens:", error);
+      return res.status(500).json({ erro: "Erro interno ao reordenar imagens." });
+    }
+  };
+
   // excluir uma foto específica
   deletar = async (req, res) => {
     try {
