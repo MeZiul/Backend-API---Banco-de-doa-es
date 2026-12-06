@@ -39,6 +39,33 @@ const USUARIOS_CYPRESS = [
     }
 ];
 
+const CATEGORIAS_CYPRESS = [
+    {
+        nome: "Roupas QA",
+        descricao: "Categoria de roupas para testes Cypress.",
+        ordem: 1,
+        ativo: true
+    },
+    {
+        nome: "Eletrônicos QA",
+        descricao: "Categoria de eletrônicos para testes Cypress.",
+        ordem: 2,
+        ativo: true
+    },
+    {
+        nome: "Móveis QA",
+        descricao: "Categoria de móveis para testes Cypress.",
+        ordem: 3,
+        ativo: true
+    },
+    {
+        nome: "Livros QA",
+        descricao: "Categoria de livros para testes Cypress.",
+        ordem: 4,
+        ativo: true
+    }
+];
+
 function validarAmbiente() {
     const banco = new URL(getDatabaseUrl());
 
@@ -75,6 +102,24 @@ async function seedCypress() {
     const adminHash = await bcrypt.hash(process.env.CYPRESS_ADMIN_PASSWORD, 12);
 
     await prisma.$transaction(async (tx) => {
+        // Prepara as categorias utilizadas nos testes Cypress
+        for (const dados of CATEGORIAS_CYPRESS) {
+            const categoria = await tx.categoria.upsert({
+                where: {
+                    nome: dados.nome
+                },
+                create: dados,
+                update: {
+                    descricao: dados.descricao,
+                    ordem: dados.ordem,
+                    ativo: true
+                }
+            });
+
+            console.log(`[QA] Categoria preparada: ${categoria.nome}`);
+        }
+
+        // Prepara os usuários utilizados nos testes Cypress
         for (const dados of USUARIOS_CYPRESS) {
             const cpf = gerarCpf(dados.baseCpf);
 
